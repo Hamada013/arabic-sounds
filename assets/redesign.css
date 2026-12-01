@@ -113,3 +113,11 @@ body.route-on .app-home-brand { visibility: hidden; }
   #workspace .as-home { gap: 14px; }
   .as-pair-card { width: min(22vw, 150px); }
 }
+
+/* 2026-12-01 (suite model): footer on the home screen only; no drawer menu; no visible scroll bars;
+   the road map page uses the shared road look (assets/road-map.css). */
+body[data-screen="activity"] .suite-footer{display:none}
+#menu-toggle,[data-suite-menu]{display:none!important}
+*{scrollbar-width:none}
+*::-webkit-scrollbar{display:none;width:0;height:0}
+.road-host{width:min(560px,100%);margin:0 auto;padding:8px 16px 24px;box-sizing:border-box}

@@ -1,6 +1,7 @@
 import {APP} from './config.js';
 import {AudioEngine} from './audio.js';
 import {LETTER_MAP,SPEECH_LEVELS} from './data.js';
+import {createRoad} from './sound-road.js';
 import {createLing} from './ling.js';
 import {reward,resetStreak} from './reward.js';
 const paths={route:'M3 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M17 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M7 18h6a4 4 0 0 0 0-8h-2a4 4 0 0 1 0-8h6',pause:'M8 5v14 M16 5v14',home:'M3 11 12 3l9 8 M5 10v11h14V10 M9 21v-7h6v7',menu:'M4 6h16 M4 12h16 M4 18h16',close:'m6 6 12 12 M18 6 6 18',download:'M12 3v12 m-5-5 5 5 5-5 M4 16v5h16v-5',ear:'M6 9a6 6 0 1 1 12 0c0 4-4 4-4 7s-1 5-4 5-4-2-4-4 M10 10a2 2 0 1 1 4 0l-2 3',sound:'m11 4-6 5H2v6h3l6 5z M15 8a6 6 0 0 1 0 8 M18 5a10 10 0 0 1 0 14',cards:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',play:'m8 4 12 8-12 8z',test:'M9 4V2h6v2 M9 4H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2 M9 10h6 M9 15l2 2 4-4',practice:'m12 3 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z',back:'m9 5 7 7-7 7 M16 12H3',shuffle:'M3 6h3l12 12h3 M3 18h3L18 6h3 m-4-4 4 4-4 4 m0 4 4 4-4 4',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',memory:'M9 3a3 3 0 0 0-5 4 4 4 0 0 0-1 7 4 4 0 0 0 6 6z M15 3a3 3 0 0 1 5 4 4 4 0 0 1 1 7 4 4 0 0 1-6 6z M9 8H6 M15 8h3 M9 15H6 M15 15h3',match:'M3 3h6v6H3z M15 15h6v6h-6z M6 12v6h6 m-3-3 3 3-3 3',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 7v5l3 2',check:'m4 12 5 5L20 6',refresh:'M20 8a8 8 0 1 0 0 8 M20 3v5h-5',book:'M12 5q-4-3-9-1v16q5-2 9 1 4-3 9-1V4q-5-2-9 1z M12 5v16',target:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0 M12 11v2'};
@@ -66,7 +67,7 @@ function renderHome(){
 <header class="as-hero"><button type="button" class="as-logo app-logo-download" data-sound-download aria-label="تنزيل محتوى التطبيق" title="تنزيل محتوى التطبيق" aria-haspopup="dialog"><img src="images/logo.webp" width="180" height="180" alt=""></button><div><h1>${APP.title}</h1><p>${APP.tagline}</p></div></header>
 <section class="as-pair" aria-labelledby="as-pair-title"><h2 id="as-pair-title">صوتا اليوم</h2><div class="as-pair-cards">${pairOrder.map(id=>`<button type="button" class="as-pair-card" data-hear="${id}" aria-label="اسمع صوت ${escape(id)}"><img src="${source('arabic',id,'image')}" alt="" draggable="false"><b>${escape(id)}</b></button>`).join('')}</div><a class="as-change" href="#/arabic/sounds">${icon('shuffle')}<span>تغيير الصوتين</span></a></section>
 <ol class="as-road" aria-label="طريق اليوم">${ROAD.map(([id,label,ic],i)=>`<li class="${reached.includes(id)?'done':i===next?'next':''}" style="--i:${i}"><span>${roadIcon(ic)}</span><b>${label}</b></li>`).join('')}</ol>
-<a class="as-start" href="#/arabic/route">${icon('play')}<span>${reached.includes('done')?'نلعب مرة ثانية':'ابدأ'}</span></a>
+<a class="as-start" href="#/arabic/today">${icon('play')}<span>${reached.includes('done')?'نلعب مرة ثانية':'ابدأ'}</span></a>
 <nav class="as-more" aria-label="ألعاب أخرى"><a href="#/arabic/levels">${icon('cards')}<span>المستويات</span></a><a href="#/arabic/matching">${icon('match')}<span>المطابقة</span></a><a href="#/arabic/memory">${icon('memory')}<span>الذاكرة</span></a>${therapist?`<button type="button" id="ling" class="as-therapist">${icon('ear')}<span>أصوات لينغ</span></button>`:''}</nav>
 </section><footer class="app-home-footer" lang="en" dir="ltr"><p>SPEECH AND LANGUAGE PATHOLOGY</p><p><strong>Ahmad Ghanem</strong></p><p>Latakia - Syria</p><p><a href="mailto:slp.ahmadghanem@gmail.com">slp.ahmadghanem@gmail.com</a></p></footer>`;
  if($('#ling'))$('#ling').onclick=ling.openSetup;
@@ -95,7 +96,7 @@ function render(){
 }
 function renderArabic(page){
  if(!page){renderHome();}
- else if(page==='levels')renderLevels();else if(page==='sounds')renderSounds();else if(page==='pair')renderPair();else if(page==='practice'||page==='test')startPair(page);else if(page==='matching')startMatching();else if(page==='route')startRoute();else if(page==='memory')memorySetup('arabic');else if(page==='ling')ling.start();else if(page==='ling-result')ling.result();else location.hash='/arabic';
+ else if(page==='levels')renderLevels();else if(page==='sounds')renderSounds();else if(page==='pair')renderPair();else if(page==='practice'||page==='test')startPair(page);else if(page==='matching')startMatching();else if(page==='route'){const day=soundRoad.pending();if(day)startRoadDay(day);else startRoute();}else if(page==='today'){const next=soundRoad.nextDay();if(next?.keys?.length)startRoadDay(soundRoad.start(next));else startRoute();}else if(page==='road'){main.innerHTML=title('خريطة الطريق','arabic')+'<div class="road-host"></div>';soundRoad.render(main.querySelector('.road-host'),day=>startRoadDay(day));}else if(page==='memory')memorySetup('arabic');else if(page==='ling')ling.start();else if(page==='ling-result')ling.result();else location.hash='/arabic';
 }
 function renderSounds(){main.innerHTML=title('اختر صوتين','arabic')+`<div class="panel"><div id="selection" class="sound-grid">${letters.map(id=>pic('arabic',id,selected.includes(id)?'selected':'')).join('')}</div></div><div class="actions">${button('open-pair','عرض البطاقتين')}</div>`;
  const update=()=>{$$('#selection .picture').forEach(b=>{const yes=selected.includes(b.dataset.sound);b.classList.toggle('selected',yes);b.setAttribute('aria-pressed',String(yes));});$('#open-pair').disabled=selected.length!==2;};
@@ -238,6 +239,16 @@ function flipMemory(index){const s=session;if(s.locked||s.open.includes(index)||
 // The chosen pair (from «اختيار الأصوات» or «المستويات») is used. Any navigation stops the route.
 let autoRoute=null,routeBox=null,routeRepeat=null;
 function closeRouteDialogs(){if(routeBox?.open)routeBox.close();if(routeRepeat?.open)routeRepeat.close();}
+// 2026-12-01: the road map picks each day's pair from the plan's goals (the pair route itself is unchanged).
+const PAIRS1=SPEECH_LEVELS.level1.pairs,PAIRS2=SPEECH_LEVELS.level2.flatMap(group=>group.pairs);
+const soundRoad=createRoad({sets:id=>({'S1.1':PAIRS1,'S1.3':PAIRS1,'S3.1':PAIRS1,'S3.2':PAIRS1,'S1.2':PAIRS2})[id]||null,image:id=>source('arabic',id,'image'),friendly:{L1:'نميّز أصوات الكلام',L3:'نربط الصوت بصورته'}});
+// A road day: learn / «نعيد» = the pair route on the day's pair; review = the pair test on each pair of the last days.
+function startRoadDay(day){
+ if(day.type==='review'){const pairs=[];for(let i=0;i<day.keys.length;i+=2)pairs.push(day.keys.slice(i,i+2));if(pairs.at(-1).length<2)pairs.at(-1).push(day.keys[0]===pairs.at(-1)[0]?day.keys[1]:day.keys[0]);
+  const first=pairs.shift();selected=[...first];pairOrder=[...first];window.pickGlowColour?.();pairPlayer.unlock();window.VocPrompts?.unlock?.();
+  autoRoute={pair:[...first],failed:new Set(),missed:new Set(),games:[],road:day,review:pairs};routeStep('test');startPair('test');return;}
+ selected=[...day.keys.slice(0,2)];pairOrder=[...selected];startRoute();if(autoRoute)Object.assign(autoRoute,{road:day,missed:new Set()});
+}
 function routeStep(page){history.replaceState(null,'','#/arabic/'+page);route='arabic/'+page;roadBar(page);}
 function startRoute(){
  ensurePairOrder();window.pickGlowColour?.();pairPlayer.unlock();window.VocPrompts?.unlock?.();
@@ -246,7 +257,9 @@ function startRoute(){
 async function routeNext(step){
  const own=autoRoute;if(!own)return;
  markRoad(step);if(step==='practice'){routeStep('test');startPair('test');return;}
- if(step==='test'){await repeatMissed([...own.failed]);if(autoRoute!==own)return;showGamesBox();}
+ if(step==='test'){own.failed.forEach(id=>own.missed?.add(id));await repeatMissed([...own.failed]);if(autoRoute!==own)return;
+  if(own.road?.type==='review'){const next=own.review.shift();if(next){own.failed=new Set();own.pair=[...next];selected=[...next];pairOrder=[...next];routeStep('test');startPair('test');return;}finishRoute();return;}
+  showGamesBox();}
 }
 // Each missed sound three times, its card big and glowing, one second apart. No buttons.
 async function repeatMissed(ids){
@@ -276,7 +289,7 @@ function nextRouteGame(){
  if(window.VocInterlude)window.VocInterlude.show(go);else go();
 }
 function routeGameDone(){if(autoRoute){markRoad(route.split('/')[1]);nextRouteGame();}}
-function finishRoute(){markRoad('done');autoRoute=null;void window.VocPrompts?.say('done-1');location.hash='/arabic';}
+function finishRoute(){if(autoRoute?.road)soundRoad.finish([...(autoRoute.missed||[])]);markRoad('done');autoRoute=null;void window.VocPrompts?.say('done-1');location.hash='/arabic';}
 window.addEventListener('hashchange',()=>{main.onclick=null;render();});window.addEventListener('pagehide',()=>reset());document.addEventListener('visibilitychange',()=>{if(document.hidden){if(pairController)returnToPair();else{ling.hide();player.stop();$$('.cue').forEach(b=>b.classList.remove('cue'));}}});render();
 // Internal activities share a route; returning to that route must rebuild its menu.
 document.addEventListener('click',event=>{const a=event.target.closest('a[href^="#/"]');if(a&&a.getAttribute('href')===location.hash){event.preventDefault();main.onclick=null;render();}});
