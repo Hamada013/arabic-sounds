@@ -71,9 +71,22 @@ export function createRoad({ sets, friendly = {}, image }) {
     save(map);
   }
   const title = d => d.type === 'review' ? 'مراجعة' : d.type === 'repeat' ? `اليوم ${d.n} · نعيد` : `اليوم ${d.n}`;
+  // 2026-12-01: the parents' message after today's road day (share or copy), shown on top of the map.
+  function parentsCard(map, before, text) {
+    document.querySelector('.road-parents')?.remove();
+    const day = map.list.filter(d => d.done).at(-1); if (!day || String(day.done).slice(0, 10) !== new Date().toISOString().slice(0, 10)) return;
+    const message = text(day);
+    const card = document.createElement('section'); card.className = 'road-parents'; card.setAttribute('aria-label', 'رسالة الأهل');
+    card.innerHTML = '<h2>رسالة الأهل لليوم</h2><p></p><div><button type="button" data-share>مشاركة</button><button type="button" data-copy>نسخ</button></div>';
+    card.querySelector('p').textContent = message;
+    card.querySelector('[data-share]').onclick = () => navigator.share ? navigator.share({ text: message }).catch(() => {}) : window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
+    card.querySelector('[data-copy]').onclick = async event => { try { await navigator.clipboard.writeText(message); event.target.textContent = 'نُسخ'; } catch {} };
+    before.before(card);
+  }
   // Draws the path into host; onStart(day) runs the app's route.
   function render(host, onStart) {
     const map = load(), list = stations(), next = nextDay(map, list);
+    parentsCard(map, host, () => { const name = P()?.active?.()?.name || ''; return `مرحباً! اليوم تدرّب ${name} على الاستماع لأصوات جديدة.\nبالبيت: انتبهوا معه للأصوات من حوله (الباب، الماء، الحيوانات) وقولوا اسم كل صوت، وشجّعوه كلما انتبه.`; });
     const colorOf = id => COLORS[Math.max(0, list.findIndex(s => s.id === id)) % COLORS.length];
     const future = []; let learns = 0, n = next?.n || map.list.filter(d => d.type !== 'review').length + 1;
     for (let i = map.list.length - 1; i >= 0 && map.list[i].type !== 'review'; i--) if (map.list[i].type === 'learn' && map.list[i].done) learns++;
@@ -101,7 +114,7 @@ export function createRoad({ sets, friendly = {}, image }) {
       else b.onclick = () => { const dlg = document.createElement('dialog'); dlg.className = 'road-sheet'; dlg.dir = 'rtl'; dlg.innerHTML = `<div class="road-sheet-body"><h2>${esc(title(d))}</h2><div class="road-cards">${d.keys.map(k => `<figure class="road-card"><img src="${esc(image(k))}" alt=""></figure>`).join('')}</div>${d.wrong?.length ? '<p class="road-note">بعض الأصوات رجعت على الطريق.</p>' : '<p class="road-note good">كل الأصوات تمام</p>'}</div><button type="button" class="road-sheet-close">تم</button>`; dlg.querySelector('button').onclick = () => dlg.close(); dlg.addEventListener('close', () => dlg.remove()); document.body.append(dlg); dlg.showModal(); };
       path.append(b);
     });
-    requestAnimationFrame(() => path.querySelector('.road-day.now')?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+    requestAnimationFrame(() => document.querySelector('.road-parents') ? scrollTo(0, 0) : path.querySelector('.road-day.now')?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
     return next;
   }
   return { stations, nextDay, pending, start, finish, render, load };
