@@ -26,7 +26,7 @@
    const data=read(),child=data.children.find(c=>c.id===data.active);if(!child||data.deletedChildren?.[child.id]||(entry.owner&&entry.owner!==child.id)||!entry.label)return false;
    child.soundApps||={};const state=child.soundApps[app]||={sessions:[]};
    const id=entry.sessionId||`listen-${Date.now()}`,kind=entry.kind==='assessment'?'assessment':'practice';
-   let session=state.sessions.find(s=>s.id===id);if(!session){session={id,date:new Date().toISOString(),activity:entry.activity||'الاستماع',skill:entry.skill||'listening',kind,partial:true,records:[]};state.sessions.push(session);}
+   let session=state.sessions.find(s=>s.id===id);if(!session){session={by:(()=>{try{return JSON.parse(root.localStorage?.getItem('speech-entry-v1'))?.mode==='parent'?'parents':'therapist';}catch{return 'therapist';}})(),id,date:new Date().toISOString(),activity:entry.activity||'الاستماع',skill:entry.skill||'listening',kind,partial:true,records:[]};state.sessions.push(session);}
    if(entry.id&&session.records.some(row=>row.id===entry.id))return false;
    session.records.push({id:entry.id||root.crypto?.randomUUID?.()||String(Math.random()),label:String(entry.label),target:String(entry.target||entry.label),correct:kind==='assessment'?entry.correct===true:null,response:entry.response??null,present:entry.present??null,choices:entry.choices??null,level:entry.level??null});write(data);return true;
   }
