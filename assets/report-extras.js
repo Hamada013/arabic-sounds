@@ -31,7 +31,7 @@
         const line = d => { const pts = points.map((day, i) => [x(i), day.score[d]?.total ? y(pct(day.score[d])) : null]).filter(p => p[1] != null); if (!pts.length) return '';
             return `<path class="rx-line" pathLength="1" d="${pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ')}" stroke="${D[d].color}"/>${pts.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4.5" fill="#fff" stroke="${D[d].color}" stroke-width="3"/>`).join('')}`; };
         const grid = [0, 50, 100].map(v => `<line x1="${pad}" x2="${W - pad}" y1="${y(v)}" y2="${y(v)}"/><text x="${pad - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join('') + `<line class="rx-goal" x1="${pad}" x2="${W - pad}" y1="${y(80)}" y2="${y(80)}"/>`;
-        const labels = points.map((d, i) => i === 0 || i === points.length - 1 ? `<text x="${x(i)}" y="${H - 2}" text-anchor="middle">${d.date.slice(5).replace('-', '/')}</text>` : '').join('');
+        const labels = points.map((d, i) => i === 0 || i === points.length - 1 ? `<text x="${x(i)}" y="${H - 2}" text-anchor="middle">${d.date.slice(5).split('-').reverse().join('/')}</text>` : '').join('');
         return `<svg class="rx-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${keys.map(k => D[k].label).join(' و')} يوماً بيوم">${grid}${labels}${keys.map(line).join('')}</svg>
             <p class="rx-legend">${keys.map(k => `<span style="--c:${D[k].color}">${esc(D[k].label)}</span>`).join('')}<span class="rx-legend-goal">خط الهدف 80%</span></p>`;
     }
