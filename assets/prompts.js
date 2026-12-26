@@ -12,8 +12,9 @@
         'start-1': 'يلا نلعب!', 'start-2': 'يلا نبلّش', 'count-1': 'واحد', 'count-2': 'اتنين', 'count-3': 'تلاتة',
         'done-1': 'خلصنا! برافو عليك', 'stars-10': 'عشر نجوم! يا سلام!', 'break-1': 'يلا نرتاح شوي', 'hello': 'مرحبا!'
     };
-    // Gender-neutral praise only; the app does not know whether the child is a boy or a girl.
+    // Praise that fits both. «شاطر!» or «شاطرة!» joins it when the clinic board says boy or girl (assets/suite-child.js).
     const PRAISE = ['praise-1', 'praise-4', 'praise-5', 'praise-6'];
+    const praiseList = () => { const own = { male: 'praise-2', female: 'praise-3' }[root.SuiteChild?.active().gender]; return own ? [...PRAISE, own] : PRAISE; };
     const RETRY = ['retry-1', 'retry-2'];
     // Where the recordings are: sounds/prompts/ by default, or the script tag's data-base (e.g. assets/sounds/prompts/).
     const BASE = root.document?.currentScript?.dataset.base || 'sounds/prompts/';
@@ -86,7 +87,7 @@
         player.play().catch(() => {}).finally(() => { player.muted = false; });
     }
     root.speechSynthesis?.addEventListener?.('voiceschanged', () => { voice = undefined; });
-    const api = { TEXT, PRAISE, RETRY, say, word, stop, unlock, praise: () => say(pick(PRAISE)), retry: () => say(pick(RETRY)) };
+    const api = { TEXT, PRAISE, RETRY, say, word, stop, unlock, praise: () => say(pick(praiseList())), retry: () => say(pick(RETRY)) };
     root.VocPrompts = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(globalThis);

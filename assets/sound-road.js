@@ -79,8 +79,9 @@ export function createRoad({ sets, friendly = {}, image }) {
     const card = document.createElement('section'); card.className = 'road-parents'; card.setAttribute('aria-label', 'رسالة الأهل');
     card.innerHTML = '<h2>رسالة الأهل لليوم</h2><p></p><div><button type="button" data-share>مشاركة</button><button type="button" data-copy>نسخ</button></div>';
     card.querySelector('p').textContent = message;
-    card.querySelector('[data-share]').onclick = () => navigator.share ? navigator.share({ text: message }).catch(() => {}) : window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
-    card.querySelector('[data-copy]').onclick = async event => { try { await navigator.clipboard.writeText(message); event.target.textContent = 'نُسخ'; } catch {} };
+    const sentHome = () => window.SuiteChild?.sentHome?.(document.querySelector('script[data-app]')?.dataset.app, P()?.active?.()?.id, message); // also on the parents' board
+    card.querySelector('[data-share]').onclick = () => navigator.share ? navigator.share({ text: message }).then(sentHome).catch(() => {}) : sentHome() || window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
+    card.querySelector('[data-copy]').onclick = async event => { try { await navigator.clipboard.writeText(message); sentHome(); event.target.textContent = 'نُسخ'; } catch {} };
     before.before(card);
   }
   // Draws the path into host; onStart(day) runs the app's route.
