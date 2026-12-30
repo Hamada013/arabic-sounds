@@ -69,7 +69,7 @@ function renderHome(){
 <ol class="as-road" aria-label="طريق اليوم">${ROAD.map(([id,label,ic],i)=>`<li class="${reached.includes(id)?'done':i===next?'next':''}" style="--i:${i}"><span>${roadIcon(ic)}</span><b>${label}</b></li>`).join('')}</ol>
 <a class="as-start" href="#/arabic/today">${icon('play')}<span>${reached.includes('done')?'نلعب مرة ثانية':'ابدأ'}</span></a>
 <nav class="as-more" aria-label="ألعاب أخرى"><a href="#/arabic/levels">${icon('cards')}<span>المستويات</span></a><a href="#/arabic/matching">${icon('match')}<span>المطابقة</span></a><a href="#/arabic/memory">${icon('memory')}<span>الذاكرة</span></a>${therapist?`<button type="button" id="ling" class="as-therapist">${icon('ear')}<span>أصوات لينغ</span></button>`:''}</nav>
-</section><footer class="app-home-footer" lang="en" dir="ltr"><p>SPEECH AND LANGUAGE PATHOLOGY</p><p><strong>Ahmad Ghanem</strong></p><p>Latakia - Syria</p><p><a href="mailto:slp.ahmadghanem@gmail.com">slp.ahmadghanem@gmail.com</a></p></footer>`;
+</section><footer class="app-home-footer" lang="en" dir="ltr"><p>SPEECH AND LANGUAGE PATHOLOGY</p><p><strong>SLP. Ahmad Ghanem</strong></p><p>Latakia - Syria</p><p><a href="mailto:slp.ahmadghanem@gmail.com">slp.ahmadghanem@gmail.com</a></p></footer>`;
  if($('#ling'))$('#ling').onclick=ling.openSetup;
  $$('[data-hear]').forEach(card=>card.onclick=()=>{$$('.as-pair-card.cue').forEach(c=>c.classList.toggle('cue',false));play('arabic',card.dataset.hear,'',card).finally(()=>card.classList.toggle('cue',false));});
 }
