@@ -1,27 +1,27 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head>
+<html lang="ar" dir="rtl">
+<head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<script src="assets/suite-child.js"></script>
-<meta name="theme-color" content="#0284c7"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="أصواتي العربية"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="description" content="أصواتي العربية: استماع وتدريب وألعاب وفحص أصوات لينغ."><title>أصواتي العربية</title>
-<link rel="manifest" href="manifest.json"><link rel="icon" href="icons/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/styles.css"><link rel="stylesheet" href="assets/home.css"><link rel="stylesheet" href="assets/pairs.css"><link rel="stylesheet" href="assets/matching.css"><link rel="stylesheet" href="assets/ling.css"><link rel="stylesheet" href="assets/activities.css"><link rel="stylesheet" href="assets/pwa.css"><link rel="stylesheet" href="assets/updates.css">
-<script src="assets/vendor/html2canvas.min.js" defer></script><script src="assets/vendor/jspdf.umd.min.js" defer></script><link rel="stylesheet" href="assets/parent-gate.css"><link rel="stylesheet" href="assets/flow-ui.css"><link rel="stylesheet" href="assets/app-navigation.css"><link rel="stylesheet" href="assets/sound-suite.css"><link rel="stylesheet" href="assets/detection-game.css"><script defer src="assets/sound-progress.js"></script><script defer src="assets/parent-gate.js"></script><script defer src="assets/accounts.js" data-app="arabicsounds"></script><link rel="stylesheet" href="assets/report-extras.css"><script defer src="assets/report-extras.js"></script><script defer src="assets/sound-suite.js" data-app="arabicsounds"></script><link rel="stylesheet" href="assets/intervention.css"><link rel="stylesheet" href="assets/interlude.css"><link rel="stylesheet" href="assets/redesign.css"><script defer src="assets/intervention-goals.js"></script><script defer src="assets/intervention.js"></script><script defer src="assets/speech-sync.js" data-app="arabicsounds"></script><script defer src="assets/speech-entry.js" data-app="arabicsounds"></script><script defer src="assets/prompts.js" data-base="assets/sounds/prompts/"></script><script defer src="assets/glow-colour.js"></script><script defer src="assets/interlude.js"></script><script defer src="assets/flow-ui.js"></script><script defer src="assets/app-navigation.js" data-app="arabicsounds"></script><script type="module" src="assets/app.js"></script><script type="module" src="assets/pwa.js"></script>
-<link rel="stylesheet" href="assets/suite-motion.css"><script defer src="assets/suite-motion.js"></script>
-</head><body class="app-home-shell" data-screen="home">
-<a class="skip" href="#workspace">إلى المحتوى</a>
-<header class="app-header app-home-topbar"><div class="header-inner app-home-bar">
-<a class="brand app-home-brand" href="#/home" aria-label="أصواتي العربية، الرئيسية"><img src="images/logo.webp" width="52" height="52" alt=""><span><strong>أصواتي العربية</strong><small>نسمع أصوات لغتنا</small></span></a>
-<div class="header-actions app-home-tools"><a id="home-link" class="icon-button" href="#/home" title="الرئيسية" aria-label="الرئيسية" hidden></a><button id="menu-toggle" class="icon-button" title="القائمة" aria-label="فتح القائمة" aria-controls="drawer" aria-expanded="false" hidden></button></div>
-</div></header>
-<dialog id="drawer" class="drawer" aria-labelledby="drawer-title"><div class="dialog-heading"><h2 id="drawer-title">أصواتي العربية</h2><button class="icon-button" data-close title="إغلاق" aria-label="إغلاق"></button></div><nav id="drawer-links" aria-label="أقسام التطبيق"></nav></dialog>
-<main id="workspace" class="app-home-main" tabindex="-1"></main>
-<dialog id="ling-setup" class="ling-dialog" aria-labelledby="ling-setup-title"><div class="dialog-heading"><h2 id="ling-setup-title">أصوات لينغ</h2><button class="icon-button" data-close title="إغلاق" aria-label="إغلاق"></button></div><label class="field">اسم الطفل<input id="ling-name" maxlength="80" autocomplete="off"></label><div class="ling-modes"><button id="ling-detection" class="button primary">اكتشاف الصوت</button><button id="ling-identification" class="button green">التعرف على الصوت</button></div></dialog>
-<dialog id="ling-levels" class="ling-dialog" aria-labelledby="ling-levels-title"><div class="dialog-heading"><h2 id="ling-levels-title">المستويات</h2><button class="icon-button" data-close title="إغلاق" aria-label="إغلاق"></button></div><div id="ling-level-buttons" class="ling-level-buttons" aria-label="المستوى"></div><p id="ling-level-count" class="subtle"></p><div id="ling-sets" class="ling-sets"></div></dialog>
-<dialog id="pair-countdown" class="pair-countdown" aria-label="الاستعداد"><span id="countdown-number" class="countdown-number" dir="ltr" role="status" aria-live="assertive"></span></dialog>
-<div id="announcement" class="sr-only" aria-live="polite"></div>
-<dialog id="modal" aria-labelledby="modal-title"><div class="dialog-heading"><h2 id="modal-title"></h2><button class="icon-button" data-close title="إغلاق" aria-label="إغلاق"></button></div><div id="modal-body"></div></dialog>
-<dialog id="install-dialog" class="download-dialog" aria-labelledby="install-title"><div class="dialog-heading"><h2 id="install-title">تنزيل</h2><button class="icon-button" type="button" data-close aria-label="إغلاق">×</button></div><button id="install-app" class="button primary" hidden>تثبيت التطبيق</button><p id="install-help" class="subtle" hidden></p><button id="offline-download" class="button primary" disabled>تنزيل</button><p id="offline-status" dir="ltr" role="status" aria-live="polite">0%</p><progress id="offline-progress" value="0" max="100" aria-label="تقدم التنزيل"></progress><p id="offline-error" role="alert" hidden></p></dialog>
-<button id="install" class="sound-download-trigger" hidden title="تنزيل" aria-label="تنزيل" aria-haspopup="dialog"></button><link rel="stylesheet" href="assets/road-map.css"><link rel="stylesheet" href="assets/suite-footer.css">
-<script defer src="assets/suite-footer.js" data-hide="[data-suite-menu],#menu-toggle" data-tabs='[{"label": "الخريطة", "icon": "map", "href": "#/arabic/road"}, {"label": "اليوم", "icon": "star", "href": "#/arabic/today"}, {"label": "درس البيت", "icon": "house", "go": "[data-suite-control=\"family\"]"}, {"label": "الطفل", "icon": "child", "go": "[data-suite-control=\"profile\"]", "parent": false}]' data-card='#drawer' data-card-inside=''></script>
-</body></html>
+<script src="assets/lang.js"></script><script src="assets/suite-child.js"></script>
+<title>أصواتي العربية</title><meta name="description" content="يتعلّم الطفل أن يسمع الفرق بين أصوات الكلام: صوتان كل يوم، لعبة بعد لعبة"><meta name="theme-color" content="#f7fafc"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="أصواتي العربية"><meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="manifest" href="manifest.json"><link rel="icon" type="image/png" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/flow-ui.css"><link rel="stylesheet" href="assets/parent-gate.css"><link rel="stylesheet" href="assets/child-level.css"><link rel="stylesheet" href="assets/intervention.css"><link rel="stylesheet" href="assets/app.css"><link rel="stylesheet" href="assets/suite-motion.css">
+<script defer src="assets/course.js"></script><script defer src="assets/icons.js"></script><script defer src="assets/sound.js"></script><script defer src="assets/store.js"></script>
+<script defer src="assets/accounts.js" data-app="arabicsounds"></script><script defer src="assets/parent-gate.js"></script><script defer src="assets/child-level.js"></script>
+<script defer src="assets/intervention-goals.js"></script><script defer src="assets/plan-auto.js"></script><script defer src="assets/road.js"></script><script defer src="assets/intervention.js"></script>
+<script defer src="assets/speech-sync.js" data-app="arabicsounds"></script><script defer src="assets/speech-entry.js" data-app="arabicsounds"></script>
+<script defer src="assets/charts.js"></script><script defer src="assets/report.js"></script><script defer src="assets/home-message.js"></script><script defer src="assets/suite-motion.js"></script><script defer src="assets/app.js"></script>
+<script defer src="assets/update-note.js" data-manual data-home="body[data-view=home]"></script><script defer src="assets/pwa.js"></script>
+</head>
+<body data-view="home">
+<div id="app"></div>
+<section id="tools" class="page" hidden>
+<header class="bar"><button type="button" class="round" id="tools-home" data-go="home" aria-label="الرئيسية" title="الرئيسية"></button><h1>أدوات المعالج</h1><span class="gap"></span></header>
+<main class="wide"><p class="lead" id="current"></p><div class="rows"><button type="button" class="row" id="open-accounts" data-accounts></button><button type="button" class="row" id="open-report"></button><button type="button" class="row" id="open-tests"></button><button type="button" class="row" id="open-pair"></button><button type="button" class="row" data-open-plan hidden></button><button type="button" class="row" id="tools-lock" data-lock></button></div><p class="lead" id="offline" role="status"></p></main>
+</section>
+<button type="button" data-therapist hidden></button>
+<dialog id="ask" aria-labelledby="ask-title"></dialog>
+<dialog id="accounts" class="suite-account-dialog" aria-labelledby="accounts-title"><div class="account-head"><h2 id="accounts-title">حسابات الأطفال</h2><div class="account-head-tools"><button type="button" data-close aria-label="إغلاق" title="إغلاق"></button></div></div><div id="account-list"></div></dialog>
+<div id="live" class="sr" aria-live="polite"></div>
+</body>
+</html>

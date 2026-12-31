@@ -1,4 +1,4 @@
-name: Build and publish Arabic Sounds
+name: Publish app
 
 on:
   push:
@@ -17,31 +17,31 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: read
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Rebuild the offline release and prepare the site
+      - name: Verify the release matches every app and media file
+        run: node scripts/build-pwa.cjs --check
+      - name: Run app checks
+        run: npm test
+      - name: Prepare the site
         run: |
-          node scripts/build-pwa.cjs
-          node scripts/stage-site.cjs
-      - name: Verify the app
-        run: |
-          npm test
-          node tests/one-way-links.cjs
+          mkdir _site
+          rsync -a --exclude '.git' --exclude '.github' --exclude '_site' --exclude 'node_modules' \
+            --exclude 'tests' --exclude 'scripts' --exclude 'docs' --exclude '*.md' \
+            --exclude 'package.json' --exclude 'package-lock.json' --exclude 'tailwind.config.cjs' ./ _site/
+          touch _site/.nojekyll
       - name: Configure GitHub Pages
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
-      - name: Upload Arabic Sounds
+      - name: Upload site
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v4
         with:
-          path: output/pages
+          path: _site
           include-hidden-files: true
 
   deploy:
@@ -55,6 +55,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Publish Arabic Sounds
+      - name: Publish
         id: deployment
         uses: actions/deploy-pages@v4

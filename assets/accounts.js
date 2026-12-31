@@ -2,7 +2,7 @@
    one add row, one search/sort row, one tidy list with 25 drawn animal heads.
    Only the storage KEY differs between the three copies of this file. */
 ((root)=>{
- const KEY=(root.document?.currentScript?.dataset.app||'arabicsounds')+'-children-v1';
+ const KEY='arabicsounds-children-v1';
  // The built-in Hamada owner account was retired on 2026-11-19; every account is an ordinary child.
  const isRetiredOwner=child=>child?.role==='admin'||child?.id==='hamada-admin';
  const AVATAR_KEY='speech-account-avatars-v2';

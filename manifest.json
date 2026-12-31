@@ -2,14 +2,14 @@
   "id": "./",
   "name": "أصواتي العربية",
   "short_name": "أصواتي العربية",
-  "description": "أصواتي العربية: استماع وتدريب وألعاب وفحص أصوات لينغ.",
+  "description": "يتعلّم الطفل أن يسمع الفرق بين أصوات الكلام",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f8fafc",
-  "theme_color": "#0284c7",
+  "theme_color": "#f8fafc",
   "categories": [
     "education",
     "kids"
@@ -36,20 +36,8 @@
   ],
   "shortcuts": [
     {
-      "name": "اختيار الأصوات",
-      "url": "./index.html#/arabic/sounds"
-    },
-    {
-      "name": "المستويات",
-      "url": "./index.html#/arabic/levels"
-    },
-    {
-      "name": "الذاكرة",
-      "url": "./index.html#/arabic/memory"
-    },
-    {
-      "name": "السحب والمطابقة",
-      "url": "./index.html#/arabic/matching"
+      "name": "ألعاب",
+      "url": "./index.html#games"
     }
   ],
   "orientation": "any",

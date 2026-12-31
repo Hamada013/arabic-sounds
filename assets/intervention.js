@@ -6,7 +6,8 @@
  * The plan holds goals chosen from the goal bank. When the app's goal bank can estimate a goal from the
  * child's sessions (InterventionGoals.estimate), that estimate builds up or falls back session by session;
  * the therapist's 20/40/60/80% rating, when newer, takes its place. Achieved goals turn green.
- * Reports and the PDF have three parts: red = in progress, green = achieved, yellow = suggested next goals. */
+ * Reports and the PDF have three parts: red = in progress, green = achieved, yellow = suggested next goals.
+ * Optional per app (InterventionGoals.APP): rule (how its achievement rule reads), font and pdfLibrary (PDF drawing). */
 (() => {
     'use strict';
     const G = window.InterventionGoals;
@@ -104,7 +105,9 @@
     }
     const stateOf = (goal, est) => { const value = effective(goal, est); return value.achieved ? 'done' : value.percent == null ? 'new' : 'working'; };
     const statusLabel = { new: 'لم يُقيّم', working: 'قيد العمل', done: 'تحقق', suggested: 'مقترح' };
-    const estimateLine = est => est ? `<small class="voc-estimate">تقدير التطبيق: ${est.percent}% · من ${est.sessions} ${est.sessions === 1 ? 'جلسة' : est.sessions === 2 ? 'جلستين' : 'جلسات'}${est.achieved ? ` · 3 جلسات متتالية فوق ${G.ACHIEVED}%` : ''}</small>` : '';
+    // How the app's own achievement rule reads; apps without one use 3 sessions in a row.
+    const RULE = APP.rule || `3 جلسات متتالية فوق ${G.ACHIEVED}%`;
+    const estimateLine = est => est ? `<small class="voc-estimate">تقدير التطبيق: ${est.percent}% · من ${est.sessions} ${est.sessions === 1 ? 'جلسة' : est.sessions === 2 ? 'جلستين' : 'جلسات'}${est.achieved ? ` · ${RULE}` : ''}</small>` : '';
     function toggleGoal(id) {
         const index = model.goals.findIndex(goal => goal.id === id);
         if (index >= 0) model.goals.splice(index, 1);
@@ -223,28 +226,28 @@
     let pdfLibrary;
     const loadPDF = () => pdfLibrary ||= new Promise((resolve, reject) => {
         if (window.jspdf) { resolve(window.jspdf.jsPDF); return; }
-        const script = document.createElement('script'); script.src = 'assets/vendor/jspdf.umd.min.js';
+        const script = document.createElement('script'); script.src = APP.pdfLibrary || 'assets/vendor/jspdf.umd.min.js';
         script.onload = () => resolve(window.jspdf.jsPDF); script.onerror = () => { pdfLibrary = null; reject(Error('PDF library unavailable')); }; document.head.append(script);
     });
     async function pdfFor(report) {
-        const jsPDF = await loadPDF(); await document.fonts.load('700 32px Cairo'); await document.fonts.load('400 24px Cairo'); await document.fonts.ready;
+        const jsPDF = await loadPDF(); const FONT = APP.font || 'Cairo'; await document.fonts.load(`700 32px ${FONT}`); await document.fonts.load(`400 24px ${FONT}`); await document.fonts.ready;
         const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
         doc.setProperties({ title: `${APP.name} - تقرير خطة التدخل - ${report.childName || ''}`, creator: APP.name });
         const width = 1240, height = 1754, margin = 80, pages = [];
         let canvas, c, y;
-        const font = (size, weight = 700) => { c.font = `${weight} ${size}px Cairo`; };
+        const font = (size, weight = 700) => { c.font = `${weight} ${size}px ${FONT}`; };
         // Direction follows the text itself (Arabic or not); alignment stays as requested.
-        const arabic = str => /[\u0600-\u06FF]/.test(str);
-        const text = (str, x, yy, size = 26, color = '#18394b', align = 'right', weight = 700) => { font(size, weight); c.fillStyle = color; c.textAlign = align; c.direction = arabic(str) ? 'rtl' : 'ltr'; c.textBaseline = 'middle'; c.fillText(String(str), x, yy); };
+        const arabic = str => /[\u0600-\u06FF]/.test(str), app = window.AppLang, EN = app?.lang === 'en', T = str => EN ? app.t(String(str)) : String(str); // English: the page is mirrored (assets/lang.js)
+        const text = (str, x, yy, size = 26, color = '#18394b', align = 'right', weight = 700) => { font(size, weight); c.fillStyle = color; c.textAlign = align; c.direction = arabic(str) ? 'rtl' : 'ltr'; c.textBaseline = 'middle'; c.fillText(T(str), x, yy); };
         const lines = (str, maxWidth, size, weight = 700) => {
             font(size, weight); const out = []; let line = '';
-            for (const word of String(str).split(/\s+/)) { const next = line ? `${line} ${word}` : word; if (c.measureText(next).width > maxWidth && line) { out.push(line); line = word; } else line = next; }
+            for (const word of T(str).split(/\s+/)) { const next = line ? `${line} ${word}` : word; if (c.measureText(next).width > maxWidth && line) { out.push(line); line = word; } else line = next; }
             if (line) out.push(line); return out;
         };
-        const paragraph = (str, x, maxWidth, size, color, weight = 700, lineHeight = 1.55) => { const rtl = arabic(str); for (const line of lines(str, maxWidth, size, weight)) { text(line, rtl ? x : x - maxWidth, y + size * .6, size, color, rtl ? 'right' : 'left', weight); y += size * lineHeight; } };
+        const paragraph = (str, x, maxWidth, size, color, weight = 700, lineHeight = 1.55) => { const rtl = EN || arabic(str); for (const line of lines(str, maxWidth, size, weight)) { text(line, rtl ? x : x - maxWidth, y + size * .6, size, color, rtl ? 'right' : 'left', weight); y += size * lineHeight; } };
         const box = (x, yy, w, h, fill, stroke) => { c.beginPath(); c.roundRect(x, yy, w, h, 20); c.fillStyle = fill; c.fill(); if (stroke) { c.strokeStyle = stroke; c.lineWidth = 2; c.stroke(); } };
         const newPage = (title, subtitle) => {
-            canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height; c = canvas.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, width, height); pages.push(canvas);
+            canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height; c = canvas.getContext('2d'); if (EN) app.mirror(c, width); c.fillStyle = '#fff'; c.fillRect(0, 0, width, height); pages.push(canvas);
             box(margin, 60, width - margin * 2, 180, '#f1f8fc');
             text(`${APP.name} · تقرير تقدّم خطة التدخل`, width - margin - 28, 105, 24, '#0284c7');
             text(report.childName || 'الطفل', width - margin - 28, 158, 36);
@@ -255,12 +258,12 @@
             if (subtitle) { text(subtitle, width - margin, y, 22, '#587082', 'right', 600); y += 46; }
         };
         const ensure = (needed, title) => { if (y + needed > height - 110) newPage(title); };
-        const COLORS = { working: ['#fdf3f2', '#f2c4bf', '#c0392b'], done: ['#f2fbf5', '#bfe5cd', '#2f7a52'], suggested: ['#fffbeb', '#f6dfa0', '#a16207'] };
+        const COLORS = { working: ['#fdf3f2', '#f2c4bf', '#c0392b'], done: ['#f2fbf5', '#bfe5cd', '#2f7a52'], suggested: APP.suggested || ['#fffbeb', '#f6dfa0', '#a16207'] };
         const goalBlock = (entry, achieved, goal) => {
             const kind = entry.suggested ? 'suggested' : achieved ? 'done' : 'working', [fill, stroke, ink] = COLORS[kind];
             const textWidth = width - margin * 2 - 60, rows = lines(entry.text, textWidth, 25, 600);
             const steps = [...entry.history.map(step => ({ date: step.date, text: `${step.rating}%` })), ...(entry.est?.history || []).map(step => ({ date: step.date, text: `${step.percent}% (تقدير)` }))].sort((a, b) => a.date < b.date ? -1 : 1).slice(-6);
-            const historyText = entry.suggested ? 'هدف مقترح للمرحلة القادمة' : steps.length ? steps.map(step => `${step.text} ${formatDate(step.date)}`).join('  ←  ') : 'لم يُقيّم بعد';
+            const historyText = entry.suggested ? 'هدف مقترح للمرحلة القادمة' : steps.length ? steps.map(step => `${step.text} ${formatDate(step.date)}`).join(EN ? '  →  ' : '  ←  ') : 'لم يُقيّم بعد';
             const historyRows = lines(entry.suggested ? historyText : `التقييمات: ${historyText}`, textWidth, 20, 600);
             const blockHeight = 40 + rows.length * 39 + 34 + 62 + historyRows.length * 31 + 24;
             // A goal that moves to a new page keeps its long-term goal heading.
@@ -303,13 +306,13 @@
         y += 160;
         if (working.length) section(working, false); else { text('كل أهداف الخطة تحققت.', width - margin, y + 14, 25, '#2f7a52'); y += 50; }
 
-        newPage('أهداف تحققت', `أهداف بلغت ${G.ACHIEVED}% (تقييم المعالج، أو 3 جلسات متتالية في التطبيق) وتُعدّ منجزة، مع تاريخ تحققها.`);
+        newPage('أهداف تحققت', `أهداف بلغت ${G.ACHIEVED}% (تقييم المعالج، أو ${RULE} في التطبيق) وتُعدّ منجزة، مع تاريخ تحققها.`);
         if (done.length) section(done, true); else { text('لا توجد أهداف محققة بعد.', width - margin, y + 14, 25, '#587082'); y += 50; }
         if (suggested.length) { newPage('أهداف مقترحة', 'الخطوة التالية بعد الأهداف المحققة، لم تُضف إلى الخطة بعد.'); section(suggested, false); }
 
         const used = [...new Set(entries.flatMap(entry => entry.long.sources))];
         newPage('المراجع', `معيار الإنجاز ${G.ACHIEVED}% محدد في هذه الخطة، وليس معياراً منشوراً.`);
-        for (const id of used) { const source = G.SOURCES[id]; ensure(140); paragraph(source.label, width - margin, width - margin * 2, 21, '#18394b', 600, 1.5); text(source.url, margin, y + 10, 18, '#0369a1', 'left', 600); y += 48; }
+        for (const id of used) { const source = G.SOURCES[id]; ensure(140); paragraph(source.label, width - margin, width - margin * 2, 21, '#18394b', 600, 1.5); if (source.url) text(source.url, margin, y + 10, 18, '#0369a1', 'left', 600); y += 48; }
 
         pages.forEach((page, index) => {
             canvas = page; c = page.getContext('2d'); text(`${index + 1} / ${pages.length}`, width / 2, height - 55, 20, '#587082', 'center');
@@ -324,7 +327,7 @@
         try {
             const report = { ...model, estimates: estimated, date: new Date().toISOString() };
             const doc = await pdfFor(report);
-            doc.save(`خطة-التدخل-${(report.childName || 'الطفل').replace(/[^\p{L}\p{N}_-]/gu, '_')}-${formatDate(report.date).replaceAll('/', '-')}.pdf`);
+            doc.save(window.AppLang?.t ? AppLang.t(`خطة-التدخل-${(report.childName || 'الطفل').replace(/[^\p{L}\p{N}_-]/gu, '_')}-${formatDate(report.date).replaceAll('/', '-')}.pdf`) : `خطة-التدخل-${(report.childName || 'الطفل').replace(/[^\p{L}\p{N}_-]/gu, '_')}-${formatDate(report.date).replaceAll('/', '-')}.pdf`);
         } catch {
             const error = plan.querySelector('[data-plan-error]'); error.textContent = 'تعذّر إنشاء التقرير. أعد المحاولة أو نزّل التطبيق للاستخدام دون إنترنت.'; error.hidden = false;
         } finally { busy = false; button.disabled = !model.goals.length; }
@@ -341,7 +344,7 @@
         const group = (state, title, list, empty) => `<div class="voc-plan-group" data-state="${state}"><h4>${title} <small>(${list.length})</small></h4>${list.length ? list.map(entry => { const item = G.short(entry.id); return row(item, state, state === 'suggested' ? null : effective(entry)); }).join('') : `<p class="voc-plan-group-empty">${empty}</p>`}</div>`;
         return `<div class="voc-plan-summary"><div><strong>${percent(goals)}%</strong><span>إنجاز الخطة</span></div><div><strong>${doneGoals.length} / ${goals.length}</strong><span>أهداف تحققت</span></div></div>`
             + group('working', 'نعمل عليها الآن', workingGoals, 'لا توجد أهداف قيد العمل.')
-            + group('done', 'تحققت', doneGoals, `لم يتحقق هدف بعد (${G.ACHIEVED}% في 3 جلسات متتالية، أو تقييمك ${G.ACHIEVED}%).`)
+            + group('done', 'تحققت', doneGoals, `لم يتحقق هدف بعد (${RULE}، أو تقييمك ${G.ACHIEVED}%).`)
             + group('suggested', 'مقترحة للمرحلة القادمة', suggestedIds.map(id => ({ id })), 'تظهر الأهداف المقترحة بعد تحقق أول هدف.');
     }
 
@@ -362,7 +365,7 @@
         section.innerHTML = head + progressGroups(goals);
         section.querySelector('[data-plan-report-pdf]').onclick = async event => {
             const button = event.currentTarget; button.disabled = true;
-            try { const report = { ...load(), estimates: estimates(), date: new Date().toISOString() }; const doc = await pdfFor(report); doc.save(`أهداف-${(report.childName || 'الطفل').replace(/[^\p{L}\p{N}_-]/gu, '_')}-${formatDate(report.date).replaceAll('/', '-')}.pdf`); }
+            try { const report = { ...load(), estimates: estimates(), date: new Date().toISOString() }; const doc = await pdfFor(report); doc.save(window.AppLang?.t ? AppLang.t(`أهداف-${(report.childName || 'الطفل').replace(/[^\p{L}\p{N}_-]/gu, '_')}-${formatDate(report.date).replaceAll('/', '-')}.pdf`) : `أهداف-${(report.childName || 'الطفل').replace(/[^\p{L}\p{N}_-]/gu, '_')}-${formatDate(report.date).replaceAll('/', '-')}.pdf`); }
             catch { toast('تعذّر إنشاء تقرير الأهداف. أعد المحاولة.', 'error'); }
             finally { button.disabled = false; }
         };

@@ -1,69 +1,30 @@
-/* This app owns only the shell and media within its own scope. */
-importScripts('./assets/release-worker.js');
-const BASE=new URL('./',self.location.href),PREFIX=RELEASE.id+':'+BASE.pathname+':';
-const SHELL_CACHE=PREFIX+'shell:'+RELEASE.version,MEDIA_CACHE=PREFIX+'media:v1';
-const absolute=url=>new URL(url,BASE).href;
-const shell=new Map(RELEASE.shell.map(entry=>[absolute(entry.url),entry]));
-const media=new Map(RELEASE.media.map(entry=>[absolute(entry.url),entry]));
-const key=(url,entry)=>{const result=new URL(url);result.searchParams.set('sound_rev',entry.sha);return result.href;};
-async function checked(url,entry){
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
- try{
-  const response=await fetch(url,{cache:'no-store',signal:controller.signal});
-  if(response.status!==200||response.redirected)throw Error('تعذر تنزيل الملف. تحقق من الاتصال ثم حاول مجدداً.');
-  const bytes=await response.arrayBuffer(),sha=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(n=>n.toString(16).padStart(2,'0')).join('');
-  if(sha!==entry.sha)throw Error('تم تحديث المحتوى. حدّث التطبيق ثم حاول مجدداً.');
-  return new Response(bytes,{headers:{'Content-Type':entry.mime,'Content-Length':String(bytes.byteLength),'Accept-Ranges':'bytes'}});
- }finally{clearTimeout(timer);}
-}
-const pending=new Map();
-async function cacheMedia(url,entry){
- if(!pending.has(url))pending.set(url,(async()=>{const cache=await caches.open(MEDIA_CACHE);if(!await cache.match(key(url,entry)))await cache.put(key(url,entry),await checked(url,entry));})().finally(()=>pending.delete(url)));
- await pending.get(url);
-}
-self.addEventListener('install',event=>event.waitUntil((async()=>{
- const cache=await caches.open(SHELL_CACHE);
- try{for(const [url,entry]of shell)await cache.put(url,await checked(url,entry));}
- catch(error){await caches.delete(SHELL_CACHE);throw error;}
- // A complete new shell waits for the user's Update now choice.
+/* Offline copy. The app's own files (shell) come in one piece with every version. Pictures and voices are kept apart, each
+ * under its own fingerprint: a new version fetches only the ones that changed, a few at a time, while the app is in use. */
+importScripts('./release.js');
+const R = self.SOUNDS_RELEASE, SHELL = 'sounds-shell-' + R.version, MEDIA = 'sounds-media-1', at = file => new URL(file, self.registration.scope).href, print = new Map(R.media.map(([file, hash]) => [at(file), at(file) + '?v=' + hash]));
+self.addEventListener('install', event => event.waitUntil(caches.open(SHELL).then(cache => cache.addAll(R.shell.map(file => new Request(file, { cache: 'reload' }))))));
+self.addEventListener('activate', event => event.waitUntil((async () => {
+    for (const key of await caches.keys()) if (key.startsWith('sounds-shell-') && key !== SHELL || key.startsWith('arabic-sounds:')) await caches.delete(key); // the second: the app before 2027
+    const media = await caches.open(MEDIA), wanted = new Set(print.values()); for (const request of await media.keys()) if (!wanted.has(request.url)) await media.delete(request);
+    await self.clients.claim();
 })()));
-self.addEventListener('activate',event=>event.waitUntil((async()=>{
- for(const name of await caches.keys())if(name.startsWith(PREFIX+'shell:')&&name!==SHELL_CACHE)await caches.delete(name);
- const valid=new Set([...media].map(([url,entry])=>key(url,entry))),cache=await caches.open(MEDIA_CACHE);
- for(const request of await cache.keys())if(!valid.has(request.url))await cache.delete(request);
- await self.clients.claim();
-})()));
-function fullURL(request){const url=new URL(request.url);url.search='';url.hash='';if(url.pathname===BASE.pathname)url.pathname+='index.html';return url.href;}
-async function rangeResponse(response,range){
- const data=await response.arrayBuffer(),match=/^bytes=(\d*)-(\d*)$/.exec(range||'');
- const invalid=()=>new Response(null,{status:416,headers:{'Content-Range':`bytes */${data.byteLength}`}});
- if(!match||!match[1]&&!match[2])return invalid();
- let start=match[1]?Number(match[1]):Math.max(0,data.byteLength-Number(match[2]));
- let end=match[1]?(match[2]?Number(match[2]):data.byteLength-1):data.byteLength-1;end=Math.min(end,data.byteLength-1);
- if(start>end||start>=data.byteLength)return invalid();
- return new Response(data.slice(start,end+1),{status:206,headers:{'Content-Type':response.headers.get('Content-Type'),'Content-Length':String(end-start+1),'Accept-Ranges':'bytes','Content-Range':`bytes ${start}-${end}/${data.byteLength}`}});
+let filling = null;
+async function fill() {
+    const media = await caches.open(MEDIA), have = new Set((await media.keys()).map(r => r.url)), rest = [...print].filter(([, key]) => !have.has(key)), all = print.size; let done = all - rest.length;
+    const tell = async () => { for (const client of await self.clients.matchAll({ includeUncontrolled: true })) client.postMessage({ offline: done, of: all }); }; await tell();
+    const one = async () => { for (let next; (next = rest.shift());) { try { const answer = await fetch(next[0], { cache: 'no-cache' }); if (answer.ok) { await media.put(next[1], answer); if (++done % 20 === 0) await tell(); } } catch { rest.length = 0; /* no connection: the next start goes on from here */ } } };
+    await Promise.all(Array.from({ length: 6 }, one)); await tell();
 }
-self.addEventListener('fetch',event=>{
- if(event.request.method!=='GET')return;const url=fullURL(event.request),entry=shell.get(url)||media.get(url);if(!entry)return;
- event.respondWith((async()=>{
-  let response;
-  if(media.has(url)){await cacheMedia(url,entry);response=await(await caches.open(MEDIA_CACHE)).match(key(url,entry));}
-  else{const cache=await caches.open(SHELL_CACHE);response=await cache.match(url);if(!response){response=await checked(url,entry);await cache.put(url,response.clone());}}
-  return event.request.headers.has('Range')?rangeResponse(response,event.request.headers.get('Range')):response;
- })().catch(()=>new Response('المحتوى غير محفوظ. نزّله عند الاتصال بالإنترنت.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}})));
-});
-self.addEventListener('message',event=>{
- if(!event.source?.url?.startsWith(BASE.href))return;
- if(event.data?.type==='ACTIVATE_UPDATE'){event.waitUntil(self.skipWaiting());return;}
- const port=event.ports[0];if(!port)return;
- event.waitUntil((async()=>{try{
-  if(event.data.type==='STATUS'){
-   const cache=await caches.open(MEDIA_CACHE),keys=new Set((await cache.keys()).map(r=>r.url));
-   const urls=[...media].filter(([url,entry])=>keys.has(key(url,entry))).map(([url])=>url);
-   port.postMessage({count:urls.length,urls,version:RELEASE.version});
-  }else if(event.data.type==='CACHE_ONE'){
-   const url=event.data.url,entry=media.get(url);if(!entry)throw Error('ملف غير معروف. أعد فتح التطبيق.');
-   await cacheMedia(url,entry);port.postMessage({ok:true});
-  }else throw Error('طلب غير معروف.');
- }catch(error){port.postMessage({error:error.name==='QuotaExceededError'?'مساحة الجهاز غير كافية. حرّر مساحة ثم حاول مجدداً.':error.message});}})());
+self.addEventListener('message', event => { if (event.data === 'ACTIVATE' || event.data?.type === 'ACTIVATE_UPDATE') self.skipWaiting(); /* the second comes from a page of the old app that is still open */ if (event.data === 'FILL') event.waitUntil(filling ||= fill().finally(() => { filling = null; })); });
+self.addEventListener('fetch', event => {
+    const url = new URL(event.request.url); if (event.request.method !== 'GET' || url.origin !== location.origin || !url.href.startsWith(self.registration.scope)) return;
+    event.respondWith((async () => {
+        const page = event.request.mode === 'navigate' && (url.pathname.endsWith('/') || url.pathname.endsWith('/index.html')), file = url.origin + url.pathname, key = print.get(file); let hit = await (await caches.open(SHELL)).match(page ? at('index.html') : event.request, { ignoreSearch: true });
+        if (!hit && key) { const media = await caches.open(MEDIA); hit = await media.match(key); if (!hit) { const answer = await fetch(file); if (answer.status !== 200) return answer; await media.put(key, answer.clone()).catch(() => {}); hit = answer; } }
+        if (!hit) return fetch(event.request);
+        // Safari plays a recording only when a range request gets a 206 answer.
+        const range = /bytes=(\d+)-(\d*)/.exec(event.request.headers.get('range') || ''); if (!range) return hit;
+        const body = await hit.arrayBuffer(), from = Number(range[1]), to = range[2] ? Math.min(Number(range[2]), body.byteLength - 1) : body.byteLength - 1;
+        return new Response(body.slice(from, to + 1), { status: 206, headers: { 'Content-Type': hit.headers.get('Content-Type') || 'audio/mpeg', 'Content-Range': `bytes ${from}-${to}/${body.byteLength}`, 'Content-Length': String(to - from + 1), 'Accept-Ranges': 'bytes' } });
+    })());
 });

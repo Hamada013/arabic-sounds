@@ -1,298 +1,232 @@
-import {APP} from './config.js';
-import {AudioEngine} from './audio.js';
-import {LETTER_MAP,SPEECH_LEVELS} from './data.js';
-import {createRoad} from './sound-road.js';
-import {createLing} from './ling.js';
-import {reward,resetStreak} from './reward.js';
-const paths={route:'M3 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M17 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M7 18h6a4 4 0 0 0 0-8h-2a4 4 0 0 1 0-8h6',pause:'M8 5v14 M16 5v14',home:'M3 11 12 3l9 8 M5 10v11h14V10 M9 21v-7h6v7',menu:'M4 6h16 M4 12h16 M4 18h16',close:'m6 6 12 12 M18 6 6 18',download:'M12 3v12 m-5-5 5 5 5-5 M4 16v5h16v-5',ear:'M6 9a6 6 0 1 1 12 0c0 4-4 4-4 7s-1 5-4 5-4-2-4-4 M10 10a2 2 0 1 1 4 0l-2 3',sound:'m11 4-6 5H2v6h3l6 5z M15 8a6 6 0 0 1 0 8 M18 5a10 10 0 0 1 0 14',cards:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',play:'m8 4 12 8-12 8z',test:'M9 4V2h6v2 M9 4H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2 M9 10h6 M9 15l2 2 4-4',practice:'m12 3 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z',back:'m9 5 7 7-7 7 M16 12H3',shuffle:'M3 6h3l12 12h3 M3 18h3L18 6h3 m-4-4 4 4-4 4 m0 4 4 4-4 4',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',memory:'M9 3a3 3 0 0 0-5 4 4 4 0 0 0-1 7 4 4 0 0 0 6 6z M15 3a3 3 0 0 1 5 4 4 4 0 0 1 1 7 4 4 0 0 1-6 6z M9 8H6 M15 8h3 M9 15H6 M15 15h3',match:'M3 3h6v6H3z M15 15h6v6h-6z M6 12v6h6 m-3-3 3 3-3 3',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 7v5l3 2',check:'m4 12 5 5L20 6',refresh:'M20 8a8 8 0 1 0 0 8 M20 3v5h-5',book:'M12 5q-4-3-9-1v16q5-2 9 1 4-3 9-1V4q-5-2-9 1z M12 5v16',target:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0 M12 11v2'};
-export const icon=name=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]||paths.sound}"/></svg>`;
-const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const main=$('#workspace'),modal=$('#modal'),body=$('#modal-body');
-const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-export const shuffle=items=>{const a=[...items];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
-const letters=Object.keys(LETTER_MAP);
-const source=(kind,id,type='')=>`${type==='image'?'images':'sounds'}/${type==='image'?'':type?type+'/':''}${LETTER_MAP[id]}.${type==='image'?'webp':'m4a'}`;
-const name=(kind,id)=>id;
-const pic=(kind,id,extra='',caption=true)=>`<button class="picture ${extra}" data-sound="${id}" aria-label="${escape(name(kind,id))}"><img src="${source(kind,id,'image')}" alt="" draggable="false">${caption?`<span>${escape(name(kind,id))}</span>`:''}</button>`;
-const control=(id,symbol,label)=>`<button id="${id}" class="icon-button" title="${label}" aria-label="${label}">${icon(symbol)}</button>`;
-const tile=(href,symbol,label,small='')=>`<a href="#/${href}" class="tile">${icon(symbol)}<span>${label}</span>${small?`<small>${small}</small>`:''}</a>`;
-const title=(text,back)=>`<div class="section-heading"><a class="icon-button" href="#/${back}" title="رجوع" aria-label="رجوع">${icon('back')}</a><h1>${text}</h1></div>`;
-const button=(id,text,cls='primary')=>`<button id="${id}" class="button ${cls}">${text}</button>`;
-let listenSession=crypto.randomUUID();
-let epoch=0,session=null,selected=['ب','م'],pairOrder=['ب','م'],pairBack='arabic/sounds',pairController=null,route='';
-const pairPlayer=new AudioEngine();
-const ling=createLing({main,icon,title,pic,control,escape,shuffle,openModal,status});
-const timers=new Set();
-function later(fn,ms){const e=epoch,id=setTimeout(()=>{timers.delete(id);if(epoch===e)fn();},ms);timers.add(id);}
-export class SoundPlayer{
- constructor(){this.audio=new Audio();this.audio.preload='auto';this.pending=null;}
- stop(){this.pending?.(new DOMException('Cancelled','AbortError'));this.pending=null;this.audio.pause();this.audio.removeAttribute('src');this.audio.load();}
- play(url,onStart=()=>{}){this.stop();return new Promise((resolve,reject)=>{
-  const a=this.audio;let timer,finished=false;
-  const done=err=>{if(finished)return;finished=true;clearTimeout(timer);a.onended=a.onerror=a.onplaying=null;this.pending=null;err?reject(err):resolve();};
-  this.pending=done;a.src=url;a.onended=()=>done();a.onerror=()=>done(new Error('تعذر تشغيل الصوت. تحقق من تنزيل المحتوى.'));a.onplaying=()=>{clearTimeout(timer);onStart();};
-  timer=setTimeout(()=>done(new Error('تعذر تحميل الصوت. أعد المحاولة.')),20000);
-  a.play().catch(done);
- });}
-}
-const player=new SoundPlayer();
-function reset(){epoch++;document.getElementById('road-bar')?.remove();document.body.classList.toggle('route-on',false);resetStreak();listenSession=crypto.randomUUID();$('#match-feedback')?.remove();ling.reset();pairController?.abort();pairController=null;pairPlayer.stop();if($('#pair-countdown')?.open)$('#pair-countdown').close();main.classList.remove('identification-open');document.querySelectorAll('.demo-ghost').forEach(n=>{n.getAnimations().forEach(a=>a.cancel());n.remove();});timers.forEach(clearTimeout);timers.clear();player.stop();session=null;}
-function status(text,error=false){const node=$('#status');if(node){node.textContent=text;node.classList.toggle('error',error);if(main.classList.contains('activity-fit'))node.hidden=!text;}$('#announcement').textContent=text;}
-async function play(kind,id,type='',cue){const e=epoch,owner=window.SoundProgress?.active()?.id;try{await player.play(source(kind,id,type),()=>cue?.classList.add('cue'));if(e===epoch)window.SoundProgress?.record({owner,sessionId:listenSession,activity:'الاستماع إلى أصوات الكلام',skill:session?.mode||'listening',label:id,kind:'practice'});return e===epoch;}catch(err){if(err.name!=='AbortError'&&e===epoch)status(err.name==='NotAllowedError'?'اضغط تشغيل لمتابعة الصوت.':'تعذر تشغيل الصوت. نزّل المحتوى أو اتصل بالإنترنت ثم أعد المحاولة.',true);return false;}finally{cue?.classList.remove('cue');}}
-function openModal(text,html){$('#modal-title').textContent=text;body.innerHTML=html;modal.showModal();}
-function closeDialog(d){if(d.id==='drawer'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const animation=d.animate([{transform:'translateX(0)'},{transform:'translateX(-100%)'}],{duration:180,easing:'ease-in'});animation.onfinish=()=>d.close();}else d.close();}
-$$('[data-close]').forEach(b=>{b.innerHTML=icon('close');b.onclick=()=>closeDialog(b.closest('dialog'));});
-$$('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeDialog(d);}}));
-$('#home-link').innerHTML=icon('home');$('#install').innerHTML=icon('download');$('#menu-toggle').innerHTML=icon('menu');
-const drawerItems=[["arabic", "home", "أصواتي العربية"], ["arabic/sounds", "sound", "اختيار الأصوات"], ["arabic/levels", "cards", "المستويات"], ["arabic/memory", "memory", "الذاكرة"], ["arabic/matching", "match", "السحب والمطابقة"]];
-$('#drawer-links').innerHTML=drawerItems.map(([r,i,t])=>`<a href="#/${r}" data-route="${r}">${icon(i)}${t}</a>`).join('');
-$('#menu-toggle').onclick=()=>{if($('#drawer').open)$('#drawer').close();else{$('#drawer').showModal();if(!matchMedia('(prefers-reduced-motion: reduce)').matches)$('#drawer').animate([{transform:'translateX(-100%)'},{transform:'translateX(0)'}],{duration:220,easing:'ease-out'});$('#menu-toggle').setAttribute('aria-expanded','true');}};
-$('#drawer').addEventListener('cancel',event=>{event.preventDefault();closeDialog($('#drawer'));});
-$('#drawer').addEventListener('close',()=>{$('#menu-toggle').setAttribute('aria-expanded','false');$('#menu-toggle').focus();});
-$('#drawer-links').onclick=e=>{if(e.target.closest('a'))$('#drawer').close();};
-// ---- Home: the logo, today's two sounds, the road of today's steps, one big «ابدأ», then the other games. ----
-// The road lights up as the child finishes each step of «المسار التلقائي» today (kept per child on this device).
-const ROAD=[['practice','نسمع','ear'],['test','نختار','check'],['matching','نطابق','match'],['memory','نتذكّر','memory'],['done','أحسنت','star']];
-const ROAD_KEY='arabicsounds-road-v1',today=()=>new Date().toLocaleDateString('en-CA');
-function roadReached(){try{const all=JSON.parse(localStorage.getItem(ROAD_KEY))||{},own=all[window.SoundProgress?.active()?.id||'-'];return own?.date===today()?own.steps:[];}catch{return [];}}
-function markRoad(step){try{const all=JSON.parse(localStorage.getItem(ROAD_KEY))||{},id=window.SoundProgress?.active()?.id||'-',own=all[id]?.date===today()?all[id]:{date:today(),steps:[]};if(!own.steps.includes(step))own.steps.push(step);all[id]=own;localStorage.setItem(ROAD_KEY,JSON.stringify(all));}catch{}}
-const star='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>';
-const roadIcon=name=>name==='star'?star:icon(name);
-// The slim road shown on top of each step while the route runs.
-function roadBar(step){document.getElementById('road-bar')?.remove();document.body.classList.toggle('route-on',!!autoRoute);if(!autoRoute)return;const at=ROAD.findIndex(([id])=>id===step);const bar=document.createElement('ol');bar.id='road-bar';bar.className='road-bar';bar.setAttribute('aria-label','خطوات اليوم');bar.innerHTML=ROAD.map(([id,label,ic],i)=>`<li class="${i<at?'done':i===at?'now':''}"${i===at?' aria-current="step"':''}><span>${roadIcon(ic)}</span><b>${label}</b></li>`).join('');document.body.append(bar);}
-function renderHome(){
- ensurePairOrder();const reached=roadReached(),therapist=!!window.InterventionPlan?.isActive?.();
- const next=ROAD.findIndex(([id])=>!reached.includes(id));
- main.innerHTML=`<section class="as-home">
-<header class="as-hero"><button type="button" class="as-logo app-logo-download" data-sound-download aria-label="تنزيل محتوى التطبيق" title="تنزيل محتوى التطبيق" aria-haspopup="dialog"><img src="images/logo.webp" width="180" height="180" alt=""></button><div><h1>${APP.title}</h1><p>${APP.tagline}</p></div></header>
-<section class="as-pair" aria-labelledby="as-pair-title"><h2 id="as-pair-title">صوتا اليوم</h2><div class="as-pair-cards">${pairOrder.map(id=>`<button type="button" class="as-pair-card" data-hear="${id}" aria-label="اسمع صوت ${escape(id)}"><img src="${source('arabic',id,'image')}" alt="" draggable="false"><b>${escape(id)}</b></button>`).join('')}</div><a class="as-change" href="#/arabic/sounds">${icon('shuffle')}<span>تغيير الصوتين</span></a></section>
-<ol class="as-road" aria-label="طريق اليوم">${ROAD.map(([id,label,ic],i)=>`<li class="${reached.includes(id)?'done':i===next?'next':''}" style="--i:${i}"><span>${roadIcon(ic)}</span><b>${label}</b></li>`).join('')}</ol>
-<a class="as-start" href="#/arabic/today">${icon('play')}<span>${reached.includes('done')?'نلعب مرة ثانية':'ابدأ'}</span></a>
-<nav class="as-more" aria-label="ألعاب أخرى"><a href="#/arabic/levels">${icon('cards')}<span>المستويات</span></a><a href="#/arabic/matching">${icon('match')}<span>المطابقة</span></a><a href="#/arabic/memory">${icon('memory')}<span>الذاكرة</span></a>${therapist?`<button type="button" id="ling" class="as-therapist">${icon('ear')}<span>أصوات لينغ</span></button>`:''}</nav>
-</section><footer class="app-home-footer" lang="en" dir="ltr"><p>SPEECH AND LANGUAGE PATHOLOGY</p><p><strong>SLP. Ahmad Ghanem</strong></p><p>Latakia - Syria</p><p><a href="mailto:slp.ahmadghanem@gmail.com">slp.ahmadghanem@gmail.com</a></p></footer>`;
- if($('#ling'))$('#ling').onclick=ling.openSetup;
- $$('[data-hear]').forEach(card=>card.onclick=()=>{$$('.as-pair-card.cue').forEach(c=>c.classList.toggle('cue',false));play('arabic',card.dataset.hear,'',card).finally(()=>card.classList.toggle('cue',false));});
-}
-// Ling, reports and the plan are for the therapist: the home and header follow the lock.
-function syncTherapist(){const on=!!window.InterventionPlan?.isActive?.();document.body.classList.toggle('therapist-on',on);if(document.body.dataset.screen==='home'&&!session)renderHome();}
-window.addEventListener('voc-therapist-change',syncTherapist);addEventListener('DOMContentLoaded',syncTherapist);setTimeout(syncTherapist,0);
-function render(){
- reset();autoRoute=null;closeRouteDialogs();main.onclick=null;route=location.hash.replace(/^#\/?/,'')||'home';
- const isHome=route==='home'||route===APP.kind;
- document.body.classList.toggle('app-home-shell',isHome);document.body.dataset.screen=isHome?'home':'activity';
- main.className=isHome?'app-home-main':'';
- if(modal.open)modal.close();if($('#drawer').open)$('#drawer').close();
- $('#home-link').hidden=isHome;$('#install').hidden=!isHome;$('#menu-toggle').hidden=isHome;
- $$('#drawer-links a').forEach(a=>{if(a.dataset.route===route)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
- const [module,page]=route.split('/');
- const fitted=module==='arabic'&&['matching','memory','ling'].includes(page);
- document.body.classList.toggle('fitted-activity',fitted);main.classList.toggle('activity-fit',fitted);
- document.body.classList.toggle('pair-view',module==='arabic'&&['pair','practice','test'].includes(page));
- document.body.classList.toggle('ling-view',module==='arabic'&&['ling','ling-result'].includes(page));
- document.body.classList.toggle('matching-view',module==='arabic'&&page==='matching');
- document.body.classList.toggle('memory-view',module==='arabic'&&page==='memory');
- if(isHome)renderHome();else if(module===APP.kind)renderArabic(page);else{location.replace('#/home');return;}
- document.querySelectorAll('.drag-ghost').forEach(n=>n.remove());main.focus({preventScroll:true});window.scrollTo(0,0);window.SoundSuite?.rendered();
-}
-function renderArabic(page){
- if(!page){renderHome();}
- else if(page==='levels')renderLevels();else if(page==='sounds')renderSounds();else if(page==='pair')renderPair();else if(page==='practice'||page==='test')startPair(page);else if(page==='matching')startMatching();else if(page==='route'){const day=soundRoad.pending();if(day)startRoadDay(day);else startRoute();}else if(page==='today'){const next=soundRoad.nextDay();if(next?.keys?.length)startRoadDay(soundRoad.start(next));else startRoute();}else if(page==='road'){main.innerHTML=title('خريطة الطريق','arabic')+'<div class="road-host"></div>';soundRoad.render(main.querySelector('.road-host'),day=>startRoadDay(day));}else if(page==='memory')memorySetup('arabic');else if(page==='ling')ling.start();else if(page==='ling-result')ling.result();else location.hash='/arabic';
-}
-function renderSounds(){main.innerHTML=title('اختر صوتين','arabic')+`<div class="panel"><div id="selection" class="sound-grid">${letters.map(id=>pic('arabic',id,selected.includes(id)?'selected':'')).join('')}</div></div><div class="actions">${button('open-pair','عرض البطاقتين')}</div>`;
- const update=()=>{$$('#selection .picture').forEach(b=>{const yes=selected.includes(b.dataset.sound);b.classList.toggle('selected',yes);b.setAttribute('aria-pressed',String(yes));});$('#open-pair').disabled=selected.length!==2;};
- $('#selection').onclick=e=>{const b=e.target.closest('[data-sound]');if(!b)return;const id=b.dataset.sound;selected=selected.includes(id)?selected.filter(x=>x!==id):selected.length<2?[...selected,id]:[selected[1],id];update();};$('#open-pair').onclick=()=>{pairOrder=[...selected];pairBack='arabic/sounds';location.hash='/arabic/pair';};update();}
-function renderLevels(){main.innerHTML=title('المستويات','arabic')+`<div class="panel"><h2>أصوات كلامية · المستوى ١</h2><div id="level1" class="pair-list"></div><h2>أصوات كلامية · المستوى ٢</h2><div id="level2"></div></div>`;
- const pairsHTML=pairs=>pairs.map(p=>`<button class="button" data-pair="${p.join(',')}">${p.join(' / ')}</button>`).join('');$('#level1').innerHTML=pairsHTML(SPEECH_LEVELS.level1.pairs);$('#level2').innerHTML=SPEECH_LEVELS.level2.map(g=>`<h3>${g.category.split(' (')[0]}</h3><div class="pair-list">${pairsHTML(g.pairs)}</div>`).join('');main.onclick=e=>{const b=e.target.closest('[data-pair]');if(b){selected=b.dataset.pair.split(',');pairOrder=[...selected];pairBack='arabic/levels';location.hash='/arabic/pair';}};}
-// Level 1 pairs are sounds far apart; every other pair counts as level 2 (close sounds).
-function pairLevel(pair){const key=[...pair].sort().join('|');return SPEECH_LEVELS.level1.pairs.some(p=>[...p].sort().join('|')===key)?1:2;}
-function ensurePairOrder(){if(pairOrder.length!==2||!pairOrder.every(id=>selected.includes(id)))pairOrder=[...selected];}
-function renderPair(){
- ensurePairOrder();main.classList.add('pair-workspace');main.dataset.pairMode='idle';
- main.innerHTML=title('بطاقات الأصوات',pairBack)+`<div class="pair-tools">${control('swap','shuffle','تبديل المكان')}</div><div id="pair-cards" class="picture-grid">${pairOrder.map(id=>pic('arabic',id)).join('')}</div><div class="pair-actions"><a id="pair-practice" class="icon-button pair-practice" href="#/arabic/practice" title="وضع التدريب" aria-label="وضع التدريب">${icon('play')}</a><a id="pair-test" class="icon-button pair-test" href="#/arabic/test" title="وضع الاختبار" aria-label="وضع الاختبار">${icon('test')}</a></div>`;
- $$('#pair-cards button').forEach(card=>card.onclick=()=>play('arabic',card.dataset.sound,'',card));
- $('#swap').onclick=()=>{pairOrder.reverse();renderPair();};
- for(const id of ['pair-practice','pair-test'])$('#'+id).addEventListener('click',()=>pairPlayer.unlock());
-}
-function pairWait(ms,signal){return new Promise((resolve,reject)=>{
- if(signal.aborted)return reject(new DOMException('Cancelled','AbortError'));
- const finish=error=>{clearTimeout(timer);signal.removeEventListener('abort',abort);error?reject(error):resolve();};
- const abort=()=>finish(new DOMException('Cancelled','AbortError')),timer=setTimeout(()=>finish(),ms);
- signal.addEventListener('abort',abort,{once:true});
-});}
-function returnToPair({score,error}={}){
- history.replaceState(null,'','#/arabic/pair');render();
- if(error)openModal('تعذر تشغيل الصوت','<p>تحقق من الاتصال أو تنزيل الأصوات، ثم حاول مجدداً.</p>');
- else if(score!==undefined)openModal('نتيجة الاختبار',`<div class="result-metric" dir="ltr">${score} / 10</div>`);
-}
-async function pairCountdown(s){
- const dialog=$('#pair-countdown'),number=$('#countdown-number');s.phase='countdown';
- dialog.showModal();
- for(const value of [1,2,3]){
-  if(s.signal.aborted)throw new DOMException('Cancelled','AbortError');
-  number.textContent=value;number.dataset.step=value;
-  number.getAnimations().forEach(animation=>animation.cancel());
-  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)number.animate([{opacity:0,transform:'scale(.55)'},{opacity:1,transform:'scale(1.08)',offset:.45},{opacity:1,transform:'scale(1)'}],{duration:700,easing:'cubic-bezier(.2,.8,.2,1)'});
-  await pairWait(800,s.signal);
- }
- s.phase='starting';dialog.close();
-}
-function drawPairSession(s){
- main.classList.add('pair-workspace');main.dataset.pairMode=s.mode;
- main.innerHTML=title(s.mode==='practice'?'التدريب':'الاختبار','arabic/pair')+`<div id="pair-cards" class="picture-grid" aria-busy="true">${s.order.map(id=>pic('arabic',id)).join('')}</div>`;
- $$('#pair-cards button').forEach(card=>{card.disabled=true;card.onclick=()=>answerPair(card.dataset.sound);});
-}
-async function playPairSound(s,id,card){
- try{await pairPlayer.play(source('arabic',id),{signal:s.signal,onStart:()=>card?.classList.add('cue')});}
- finally{card?.classList.remove('cue');}
- if(s.mode==='practice'&&!s.signal.aborted)window.SoundProgress?.record({owner:s.owner,sessionId:s.sessionId,activity:'تدريب تمييز أصوات الكلام',skill:'pair',kind:'practice',label:id});
-}
-function pairFailure(s,error){if(error.name!=='AbortError'&&session===s&&!s.signal.aborted)returnToPair({error});}
-function startPair(mode){
- ensurePairOrder();pairController=new AbortController();
- const s=session={mode,order:[...pairOrder],queue:shuffle([...Array(5).fill(selected[0]),...Array(5).fill(selected[1])]),trial:0,score:0,phase:'starting',signal:pairController.signal,sessionId:crypto.randomUUID(),owner:window.SoundProgress?.active()?.id};
- drawPairSession(s);
- void(async()=>{
-  await pairCountdown(s);
-  if(mode==='test'){await pairTrial(s);return;}
-  s.phase='exposure';
-  for(let index=0;index<2;index++){
-   const cards=$$('#pair-cards button');
-   cards.forEach((card,i)=>{card.classList.toggle('pair-covered',i!==index);card.setAttribute('aria-label',i===index?name('arabic',s.order[i]):'بطاقة مغطاة');});
-   for(let repetition=0;repetition<10;repetition++){
-    await playPairSound(s,s.order[index],cards[index]);
-    if(index!==1||repetition!==9)await pairWait(1000,s.signal);
-   }
-  }
-  if(session===s&&!s.signal.aborted){window.SoundProgress?.complete(s.sessionId);if(autoRoute)routeNext('practice');else returnToPair();}
- })().catch(error=>pairFailure(s,error));
-}
-async function pairTrial(s){
- if(s.signal.aborted)return;
- if(s.trial===10){window.SoundProgress?.complete(s.sessionId);if(autoRoute){routeNext('test');return;}returnToPair({score:s.score});return;}
- drawPairSession(s);s.phase='playing';s.target=s.queue[s.trial];
- await playPairSound(s,s.target);
- if(s.signal.aborted)return;
- s.phase='answer';$('#pair-cards').setAttribute('aria-busy','false');$$('#pair-cards button').forEach(card=>card.disabled=false);
-}
-function answerPair(id){
- const s=session;if(!s||s.mode!=='test'||s.phase!=='answer'||s.signal.aborted)return;
- s.phase='feedback';const correct=id===s.target;s.score+=Number(correct);
- window.SoundProgress?.record({owner:s.owner,sessionId:s.sessionId,id:String(s.trial),activity:'اختبار تمييز أصوات الكلام',skill:'pair',kind:'assessment',label:s.target,response:id,correct,level:pairLevel(s.order)});
- $$('#pair-cards button').forEach(card=>card.disabled=true);const answered=$(`#pair-cards [data-sound="${id}"]`);answered.classList.add(correct?'matched':'wrong');reward(correct,answered);
- if(autoRoute&&!correct)autoRoute.failed.add(s.target);
- void(async()=>{await pairWait(650,s.signal);if(autoRoute&&!s.signal.aborted)await (correct?window.VocPrompts?.praise():window.VocPrompts?.retry());if(s.signal.aborted)return;s.trial++;await pairTrial(s);})().catch(error=>pairFailure(s,error));
-}
-$('#pair-countdown').addEventListener('close',()=>{if(session?.phase==='countdown')returnToPair();});
-function startMatching(pool=letters.slice(0,3)){session={mode:'matching',pool,covered:false,locked:false};matchRound();}
-function matchRound(){
- const s=session;s.locked=false;s.target=shuffle(s.pool)[0];
- s.options=shuffle([s.target,...shuffle(s.pool.filter(x=>x!==s.target)).slice(0,2)]);
- main.innerHTML=`<div class="activity-heading">${title('السحب والمطابقة','arabic')}<div class="toolbar matching-toolbar"><div class="actions">${control('match-settings','cards','اختيار البطاقات')}${control('match-cover-toggle','eye','تغطية بطاقات الاختيار')}${control('match-next','refresh','بطاقات جديدة')}</div></div></div><p id="match-instruction" class="sr-only"></p><div class="matching-board activity-board"><div class="matching-layout">${pic('arabic',s.target,'target-card',false)}<div class="match-options-wrap"><div class="match-options">${s.options.map(id=>pic('arabic',id,'',false).replace('</button>',`<span class="match-listen" aria-hidden="true">${icon('sound')}</span></button>`)).join('')}</div></div></div></div><p id="status" class="status" role="status" hidden></p>`;
- const top=$('.target-card');top.onclick=()=>play('arabic',s.target,'',top);
- drag(top,()=>s.target,id=>matchAnswer(id),'.match-options [data-sound]');
- $$('.match-options button').forEach(b=>b.onclick=()=>{if(s.locked)return;if(s.covered)play('arabic',b.dataset.sound,'',b);else matchAnswer(b.dataset.sound);});
- $('#match-next').onclick=()=>{player.stop();matchRound();};
- $('#match-cover-toggle').onclick=()=>{s.covered=!s.covered;updateMatchCover();};updateMatchCover();
- $('#match-settings').onclick=()=>{
-  player.stop();const pool=new Set(s.pool);
-  openModal('اختر الأصوات',`<div id="match-pool" class="sound-grid">${letters.map(id=>`<button class="picture match-pool-card" data-choice="${id}" aria-label="${escape(id)}" aria-pressed="${pool.has(id)}"><img src="${source('arabic',id,'image')}" alt="" draggable="false"></button>`).join('')}</div><p id="pool-warning" class="status" role="alert"></p>${button('pool-save','تطبيق')}`);
-  $$('#match-pool button').forEach(card=>card.onclick=()=>{
-   const id=card.dataset.choice;if(pool.has(id))pool.delete(id);else pool.add(id);
-   card.setAttribute('aria-pressed',String(pool.has(id)));$('#pool-warning').textContent='';
-  });
-  $('#pool-save').onclick=()=>{
-   if(pool.size<3){$('#pool-warning').textContent='اختر ثلاث بطاقات على الأقل.';return;}
-   s.pool=[...pool];modal.close();matchRound();
-  };
- };
-}
-function updateMatchCover(){
- const s=session;
- $('#match-cover-toggle').setAttribute('aria-pressed',String(s.covered));
- $('#match-cover-toggle').setAttribute('aria-label',s.covered?'كشف بطاقات الاختيار':'تغطية بطاقات الاختيار');
- $('#match-cover-toggle').title=s.covered?'كشف بطاقات الاختيار':'تغطية بطاقات الاختيار';
- $('#match-instruction').textContent=s.covered?'المس البطاقات المغطاة لسماعها، ثم اسحب البطاقة العليا إلى الصوت المطابق.':'اسحب البطاقة العليا إلى صورتها، أو المس الصورة المطابقة.';
- $$('.match-options button').forEach((card,i)=>{
-  card.classList.toggle('match-hidden',s.covered);
-  card.setAttribute('aria-label',s.covered?`استمع للبطاقة ${i+1}`:name('arabic',card.dataset.sound));
- });
-}
-function matchAnswer(id){
- const s=session;if(s.locked)return;s.locked=true;player.stop();
- window.SoundProgress?.record({sessionId:listenSession,activity:'المطابقة',skill:'matching',kind:'practice',label:s.target});
- const correct=id===s.target,card=$(`.match-options [data-sound="${id}"]`);
- if(autoRoute&&s.route)void (correct?window.VocPrompts?.praise():window.VocPrompts?.retry());
- card.classList.add(correct?'matched':'wrong');
- $$('.matching-layout button,.matching-toolbar button').forEach(button=>button.disabled=true);
- const feedback=reward(correct,card);
- later(()=>{
-  feedback.remove();if(correct){if(autoRoute&&session?.route&&++session.right>=6){routeGameDone();return;}matchRound();return;}
-  card.classList.remove('wrong');s.locked=false;
-  $$('.matching-layout button,.matching-toolbar button').forEach(button=>button.disabled=false);
- },650);
-}
-function drag(node,getId,answer,selector){let start=null,ghost=null,moved=false;const clear=()=>{ghost?.remove();ghost=null;start=null;};node.addEventListener('pointerdown',e=>{if(e.button!==0)return;start={x:e.clientX,y:e.clientY};moved=false;node.setPointerCapture(e.pointerId);});node.addEventListener('pointermove',e=>{if(!start)return;if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>8){moved=true;if(!ghost){ghost=document.createElement('img');ghost.src=node.querySelector('img')?.src||'';ghost.className='drag-ghost';document.body.append(ghost);}ghost.style.left=e.clientX+'px';ghost.style.top=e.clientY+'px';e.preventDefault();}});node.addEventListener('pointerup',e=>{if(moved){const target=document.elementFromPoint(e.clientX,e.clientY)?.closest(selector);if(target)answer(target.dataset.sound,getId());node.addEventListener('click',ev=>{ev.stopImmediatePropagation();ev.preventDefault();},{once:true,capture:true});}clear();});node.addEventListener('pointercancel',clear);node.addEventListener('lostpointercapture',clear);}
-function memorySetup(kind){main.innerHTML=title('الذاكرة','arabic')+`<div class="panel center"><h2>عدد البطاقات</h2><div class="actions">${[4,6,8,12].map(n=>`<button class="button" data-size="${n}">${n}</button>`).join('')}</div><p class="subtle" style="margin-top:20px">اكشف بطاقتين وابحث عن صورتين متطابقتين.</p></div>`;$$('[data-size]').forEach(b=>b.onclick=()=>startMemory(kind,Number(b.dataset.size)));}
-function startMemory(kind,size,routePool=null){const previous=session?.mode==='memory'&&session.kind===kind?[...new Set(session.deck)]:[];player.stop();timers.forEach(clearTimeout);timers.clear();const pool=routePool||shuffle(letters.filter(id=>!previous.includes(id))).slice(0,Math.floor(size/2));session={mode:'memory',kind,size,deck:shuffle([...pool,...pool]),open:[],matched:new Set(),locked:false,moves:0,route:!!routePool};const s=session;main.innerHTML=`<div class="activity-heading">${title('الذاكرة','arabic')}<div class="toolbar memory-toolbar"><div class="actions">${control('memory-restart','refresh','بدء لعبة جديدة')}${control('memory-size','cards','عدد البطاقات')}</div></div></div><div class="memory-board activity-board"><div class="memory-grid" data-size="${size}">${s.deck.map((id,i)=>pic(kind,id,'hidden-face',false).replace(/aria-label="[^"]*"/,'aria-label="بطاقة مقلوبة"').replace('data-sound=',`data-index="${i}" data-sound=`)).join('')}</div></div><p id="status" class="status" role="status" hidden></p>`;$$('.memory-grid [data-sound]').forEach(b=>b.onclick=()=>flipMemory(Number(b.dataset.index)));$('#memory-restart').onclick=()=>startMemory(kind,size);$('#memory-size').onclick=()=>{reset();memorySetup(kind);};}
-function flipMemory(index){const s=session;if(s.locked||s.open.includes(index)||s.matched.has(index))return;const b=$(`.memory-grid [data-index="${index}"]`);b.classList.remove('hidden-face');b.setAttribute('aria-label',name(s.kind,s.deck[index]));play(s.kind,s.deck[index]);s.open.push(index);if(s.open.length!==2)return;s.moves++;s.locked=true;const [a,c]=s.open;const correct=s.deck[a]===s.deck[c];if(correct){s.matched.add(a);s.matched.add(c);[a,c].forEach(i=>{$(`.memory-grid [data-index="${i}"]`).classList.add('matched');$(`.memory-grid [data-index="${i}"]`).disabled=true;});s.open=[];s.locked=false;if(s.matched.size===Math.floor(s.size/2)*2){s.locked=true;status('أحسنت! بطاقات جديدة…');later(()=>{if(autoRoute&&s.route){routeGameDone();return;}startMemory(s.kind,s.size);},1200);}}else{later(()=>{[a,c].forEach(i=>{const b=$(`.memory-grid [data-index="${i}"]`);b.classList.add('hidden-face');b.setAttribute('aria-label','بطاقة مقلوبة');});s.open=[];s.locked=false;},1000);}}
-// ---- «المسار التلقائي»: pair practice → pair test → automatic repeat of the missed sounds → games box. ----
-// The chosen pair (from «اختيار الأصوات» or «المستويات») is used. Any navigation stops the route.
-let autoRoute=null,routeBox=null,routeRepeat=null;
-function closeRouteDialogs(){if(routeBox?.open)routeBox.close();if(routeRepeat?.open)routeRepeat.close();}
-// 2026-12-01: the road map picks each day's pair from the plan's goals (the pair route itself is unchanged).
-const PAIRS1=SPEECH_LEVELS.level1.pairs,PAIRS2=SPEECH_LEVELS.level2.flatMap(group=>group.pairs);
-const soundRoad=createRoad({sets:id=>({'S1.1':PAIRS1,'S1.3':PAIRS1,'S3.1':PAIRS1,'S3.2':PAIRS1,'S1.2':PAIRS2})[id]||null,image:id=>source('arabic',id,'image'),friendly:{L1:'نميّز أصوات الكلام',L3:'نربط الصوت بصورته'}});
-// A road day: learn / «نعيد» = the pair route on the day's pair; review = the pair test on each pair of the last days.
-function startRoadDay(day){
- if(day.type==='review'){const pairs=[];for(let i=0;i<day.keys.length;i+=2)pairs.push(day.keys.slice(i,i+2));if(pairs.at(-1).length<2)pairs.at(-1).push(day.keys[0]===pairs.at(-1)[0]?day.keys[1]:day.keys[0]);
-  const first=pairs.shift();selected=[...first];pairOrder=[...first];window.pickGlowColour?.();pairPlayer.unlock();window.VocPrompts?.unlock?.();
-  autoRoute={pair:[...first],failed:new Set(),missed:new Set(),games:[],road:day,review:pairs};routeStep('test');startPair('test');return;}
- selected=[...day.keys.slice(0,2)];pairOrder=[...selected];startRoute();if(autoRoute)Object.assign(autoRoute,{road:day,missed:new Set()});
-}
-function routeStep(page){history.replaceState(null,'','#/arabic/'+page);route='arabic/'+page;roadBar(page);}
-function startRoute(){
- ensurePairOrder();window.pickGlowColour?.();pairPlayer.unlock();window.VocPrompts?.unlock?.();
- autoRoute={pair:[...pairOrder],failed:new Set(),games:[]};routeStep('practice');startPair('practice');
-}
-async function routeNext(step){
- const own=autoRoute;if(!own)return;
- markRoad(step);if(step==='practice'){routeStep('test');startPair('test');return;}
- if(step==='test'){own.failed.forEach(id=>own.missed?.add(id));await repeatMissed([...own.failed]);if(autoRoute!==own)return;
-  if(own.road?.type==='review'){const next=own.review.shift();if(next){own.failed=new Set();own.pair=[...next];selected=[...next];pairOrder=[...next];routeStep('test');startPair('test');return;}finishRoute();return;}
-  showGamesBox();}
-}
-// Each missed sound three times, its card big and glowing, one second apart. No buttons.
-async function repeatMissed(ids){
- if(!ids.length)return;const own=autoRoute;
- if(!routeRepeat){routeRepeat=document.createElement('dialog');routeRepeat.className='route-repeat';routeRepeat.setAttribute('aria-label','نسمع الأصوات مرة ثانية');routeRepeat.addEventListener('cancel',()=>{autoRoute=null;pairPlayer.stop();});document.body.append(routeRepeat);}
- routeRepeat.showModal();const controller=new AbortController();pairController=controller;
- try{for(const id of ids){
-  if(autoRoute!==own)break;routeRepeat.innerHTML=`<div class="pair-workspace route-repeat-card">${pic('arabic',id)}</div>`;const card=routeRepeat.querySelector('.picture');
-  for(let i=0;i<3&&autoRoute===own;i++){await pairPlayer.play(source('arabic',id),{signal:controller.signal,onStart:()=>card.classList.add('cue')}).finally(()=>card.classList.remove('cue'));await pairWait(1000,controller.signal);}
- }}catch(error){if(error.name!=='AbortError')console.error(error);}
- if(routeRepeat.open)routeRepeat.close();
-}
-// Games box: the therapist keeps or turns off each game, then «يلا نكمل»; a short play break comes before each game.
-function showGamesBox(){
- const own=autoRoute;if(!own)return;
- if(!routeBox){routeBox=document.createElement('dialog');routeBox.className='route-box';routeBox.dir='rtl';routeBox.setAttribute('aria-labelledby','route-box-title');
-  routeBox.innerHTML=`<h2 id="route-box-title">نكمل بالألعاب؟</h2><div class="route-box-list"><button type="button" data-game="matching" aria-pressed="true"><b>السحب والمطابقة</b><small>نطابق الصوت مع صورته</small></button><button type="button" data-game="memory" aria-pressed="true"><b>الذاكرة</b><small>نجد الصورتين المتشابهتين</small></button></div><button type="button" class="route-box-go" data-go>يلا نكمل</button><button type="button" class="route-box-end" data-end>إنهاء</button>`;
-  document.body.append(routeBox);routeBox.querySelectorAll('[data-game]').forEach(b=>b.onclick=()=>b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true')));routeBox.addEventListener('cancel',e=>e.preventDefault());}
- routeBox.querySelectorAll('[data-game]').forEach(b=>b.setAttribute('aria-pressed','true'));
- routeBox.querySelector('[data-go]').onclick=()=>{own.games=[...routeBox.querySelectorAll('[data-game][aria-pressed=true]')].map(b=>b.dataset.game);routeBox.close();nextRouteGame();};
- routeBox.querySelector('[data-end]').onclick=()=>{routeBox.close();finishRoute();};
- routeBox.showModal();routeBox.querySelector('[data-go]').focus();
-}
-function nextRouteGame(){
- const own=autoRoute;if(!own)return;const game=own.games.shift();if(!game){finishRoute();return;}
- const go=()=>{if(autoRoute!==own)return;if(game==='matching'){routeStep('matching');const extra=shuffle(letters.filter(id=>!own.pair.includes(id)))[0];session={mode:'matching',pool:[...own.pair,extra],covered:false,locked:false,route:true,right:0};matchRound();}else{routeStep('memory');startMemory('arabic',4,[...own.pair]);}};
- if(window.VocInterlude)window.VocInterlude.show(go);else go();
-}
-function routeGameDone(){if(autoRoute){markRoad(route.split('/')[1]);nextRouteGame();}}
-function finishRoute(){if(autoRoute?.road)soundRoad.finish([...(autoRoute.missed||[])]);markRoad('done');autoRoute=null;void window.VocPrompts?.say('done-1');location.hash='/arabic';}
-window.addEventListener('hashchange',()=>{main.onclick=null;render();});window.addEventListener('pagehide',()=>reset());document.addEventListener('visibilitychange',()=>{if(document.hidden){if(pairController)returnToPair();else{ling.hide();player.stop();$$('.cue').forEach(b=>b.classList.remove('cue'));}}});render();
-// Internal activities share a route; returning to that route must rebuild its menu.
-document.addEventListener('click',event=>{const a=event.target.closest('a[href^="#/"]');if(a&&a.getAttribute('href')===location.hash){event.preventDefault();main.onclick=null;render();}});
+/* «أصواتي العربية» / My Sounds: the child learns to hear the difference between speech sounds.
+ * One day is one pair of sounds: meet them, hit the drum when the sound changes, who is talking, a pair of words, and the parrot
+ * who says a word right or wrong. The child always answers by ear: nothing on the screen gives the answer away, and all
+ * recordings of a sound have the same length, loudness and melody. What was missed comes back once at the end of the same game,
+ * without a mark. Course: course.js. Children, plan and road: store.js, intervention-goals.js, road.js. Report: report.js. */
+(() => {
+    'use strict';
+    const L = window.L, EN = window.AppLang.lang === 'en', C = window.COURSES[window.AppLang.lang], F = C.friends, W = C.words, P = window.SoundProgress, G = window.InterventionGoals, Road = window.SoundRoad, S = window.Sound, I = window.ICON, STAR = window.STAR;
+    const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)], app = $('#app'), tools = $('#tools'), ask = $('#ask'), esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const family = () => !!window.SuiteChild?.family, therapist = () => !family() && !!window.InterventionPlan?.isActive(), gender = () => window.SuiteChild?.active?.()?.gender || '', girl = () => gender() === 'female', WELL = () => L(girl() ? 'أحسنتِ!' : 'أحسنت!', 'Well done!');
+    const NAME = Object.fromEntries(C.stations.map(s => [s[0], s[1]])), img = p => `assets/img/${p}.webp`, face = (p, c = '') => `<span class="face ${c}"><img src="${img(p)}" alt=""></span>`, dayOf = id => Road.day(id), HEAR = EN ? ['m', 'ah', 'oo', 'ee', 'sh', 's'] : ['m', 'aa', 'uu', 'ii', 'sh', 's'];
+    const title = d => d.sounds ? NAME.hear : d.a && d.b ? `${F[d.a][0]} ${L('و', 'and')} ${F[d.b][0]}` : d.words ? `${W[d.words[0]][0]} ${L('و', 'and')} ${W[d.words[1]][0]}` : d.a === 'whole' ? L('كلمة كاملة', 'Whole words') : `${L('صوت', 'The sound')} ${F[d.a][0]}`;
+    const facesOf = d => d.sounds ? [F[d.sounds[0]][1], F[d.sounds[1]][1]] : d.b ? [F[d.a][1], F[d.b][1]] : d.words ? d.words.map(w => W[w][1]) : [F[d.a]?.[1] || W[d.right[0]][1], C.pics.parrot];
 
-window.SoundApp={routes:drawerItems.map(([route,,label])=>[label,()=>{location.hash='/'+route;}])};
-window.SoundSuite.bind({stop:()=>{player.stop();pairPlayer.stop();if(pairController)returnToPair();else ling.hide();},render});
+    // ---- Flow: a new screen or a new tap stops what was playing (every step checks that it is still its turn) ----
+    let turn = 0; const STOP = Symbol('stop'), quick = () => window.SOUND_TEST ? 40 : 1, src = id => 'assets/snd/' + (EN ? 'en/' : 'ar/') + id + '.m4a', live = r => { if (r !== turn) throw STOP; };
+    const wait = (r, ms) => new Promise((ok, no) => setTimeout(() => r === turn ? ok() : no(STOP), ms / quick())), say = async (r, ...list) => { if (window.SOUND_TEST) (window.SOUND_LOG ||= []).push(...list); else await S.play(...list.filter(Boolean).map(src)); live(r); };
+    const lit = async (r, el, ...list) => { el?.classList.add('on'); try { await say(r, ...list); if (window.SOUND_TEST) await wait(r, 1500); } finally { el?.classList.remove('on'); } }, line = (r, id) => say(r, 'line-' + id), quiet = p => p.catch(e => { if (e !== STOP) throw e; });
+    const tapOf = (r, map) => new Promise(ok => { for (const [el, v] of map) el.onclick = () => { if (r !== turn) return; for (const [e] of map) e.onclick = null; ok(v); }; });
+    const rnd = n => Math.floor(Math.random() * n), shuffle = a => { a = [...a]; for (let i = a.length; i-- > 1;) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }, pick = a => a[rnd(a.length)];
+    let last = ''; const praise = () => { const list = (EN ? [1, 2, 3, 4, 5, 6, 7].map(i => 'line-praise-' + i) : ['praise-1', 'praise-4', 'praise-5', 'praise-7', 'praise-8', ...(gender() ? ['praise-2', 'praise-6', 'praise-10'].map(x => `${x}-${girl() ? 'girl' : 'boy'}`) : [])]).filter(x => x !== last); return last = pick(list); };
+    const RETRY = EN ? 'line-retry' : 'retry-4', TEST = EN ? 'line-test' : 'test', ARRIVE = EN ? 'line-station' : 'station';
+
+    // ---- Pages ----
+    let view = 'home', R = null;
+    const bar = (t, back = 'home', end = '') => `<header class="bar"><button class="round" data-go="${back}" aria-label="${back === 'home' ? L('الرئيسية', 'Home') : L('رجوع', 'Back')}">${I(back === 'home' ? 'home' : 'next')}</button><h1>${t}</h1>${end || '<span class="gap"></span>'}</header>`;
+    function go(next, more) {
+        if (['tools', 'report', 'tests', 'test', 'result', 'pair'].includes(next) && !therapist()) next = 'home';
+        turn++; S.hush(); if (ask.open) ask.close(); view = next; document.body.dataset.view = next; if (location.hash.slice(1) !== next) history.replaceState(null, '', '#' + next);
+        tools.hidden = next !== 'tools'; app.hidden = next === 'tools'; if (next === 'tools') { app.replaceChildren(); paintTools(); } else (PAGES[next] || PAGES.home)(more); scrollTo(0, 0);
+    }
+    const PAGES = {
+        home() {
+            const list = Road.stations(), now = list.find(s => s.now), d = dayOf(now.next), on = therapist(), kin = family(), kid = P.active(), two = facesOf(d); R = null;
+            const tab = (attr, icon, name, more = '') => `<button ${attr} ${more}>${I(icon)}<span>${name}</span></button>`;
+            app.innerHTML = `<div class="page home"><header class="bar"><div class="brand"><img src="assets/icons/logo.webp" alt="" width="48" height="48">${L('أصواتي العربية', 'My Sounds')}</div><p class="contact"><span>${L('اختصاصي الكلام واللغة أحمد\u00a0غانم', 'SLP. Ahmad Ghanem')}</span><a href="https://wa.me/963988451245" target="_blank" rel="noopener" aria-label="WhatsApp +963 988 451 245">${I('chat')}</a><a href="https://ahmadghanem-slp.pages.dev" target="_blank" rel="noopener" aria-label="ahmadghanem-slp.pages.dev">${I('globe')}</a></p>${window.AppLang.offered ? '<span id="lang"></span>' : ''}${kin ? '' : `<button class="round" data-family-hide data-lock aria-pressed="${on}" aria-label="${L('المعالج', 'Therapist')}">${I(on ? 'open' : 'lock')}</button>`}</header>
+                <main><button class="today" data-today><span class="two">${face(two[0], 'A')}${face(two[1], 'B')}</span><span class="txt">${kid ? `<small><bdi>${esc(kid.name)}</bdi></small>` : ''}<strong>${now.today ? L('تدرّبنا اليوم', 'Done for today') : L('تدريب اليوم', 'Today')}</strong><span>${title(d)}</span></span><span class="start">${I('play')}</span></button><div id="note-home"></div>
+                <div class="road"><svg aria-hidden="true"></svg>${list.map((s, i) => `<button class="stop${s.star ? ' done' : s.now ? ' now' : ''}${s.open || on || !kid ? '' : ' later'}" data-station="${s.id}" ${kin && !s.open ? 'disabled' : ''} aria-label="${i + 1}: ${s.name}${s.star ? L(' · نجمة', ' · star') : s.now ? L(' · تدريب اليوم', ' · today') : ''}"><span class="face"><img src="${img(C.stations[i][3])}" alt=""><span class="num">${i + 1}</span>${s.star ? `<span class="star">${STAR}</span>` : ''}</span><b>${s.name}</b><span class="pips" aria-hidden="true">${s.days.map(x => `<i class="${x.passed ? 'got' : ''}"></i>`).join('')}</span></button>`).join('')}</div></main>
+                <nav class="foot" aria-label="${L('أقسام التطبيق', 'Parts of the app')}">${tab('aria-current="page"', 'home', L('الرئيسية', 'Home'))}${tab('data-today', 'today', L('تدريب اليوم', 'Today'), now.today ? 'class="ok"' : '')}${tab('data-go="games"', 'games', L('ألعاب', 'Games'))}${on ? tab('data-family-hide data-accounts', 'child', L('الطفل', 'Child')) : ''}${kin ? '' : tab('data-family-hide data-tools', on ? 'open' : 'lock', L('المعالج', 'Therapist'), `aria-pressed="${on}"`)}</nav></div>`;
+            $('#lang')?.replaceWith(window.AppLang.button()); lay(); window.HomeMessage?.mount($('#note-home'));
+        },
+        games() {
+            const tile = (g, name, ...pics) => `<button class="tile" data-game="${g}"><span class="art">${pics.map(p => `<img src="${img(p)}" alt="">`).join('')}${g === 'memory' ? I('sound') : ''}</span><b>${name}</b></button>`, d = near('who');
+            app.innerHTML = `<div class="page">${bar(L('ألعاب', 'Games'))}<main class="wide"><div class="tiles">${tile('memory', L('ذاكرة السمع', 'Sound memory'), C.pics.memory)}${tile('change', L('تغيّر الصوت', 'The sound changed'), C.pics.drum)}${tile('who', L('من يحكي؟', 'Who is talking?'), ...facesOf(d))}${tile('parrot', L('الببغاء يتعلم', 'The parrot learns'), C.pics.parrot)}</div></main></div>`;
+        },
+        pair() { // the therapist chooses any two sounds
+            const two = []; app.innerHTML = `<div class="page">${bar(L('أختار صوتين', 'Choose two sounds'), 'tools')}<main class="wide"><p class="lead">${L('اضغط على صوتين ثم ابدأ', 'Tap two sounds, then start')}</p><div class="letters">${Object.keys(F).map(k => `<button data-letter="${k}" aria-pressed="false"><img src="${img(F[k][1])}" alt=""><b>${F[k][0]}</b></button>`).join('')}</div></main><div class="dock"><button class="main" data-own disabled>${L('ابدأ', 'Start')}</button></div></div>`;
+            $$('[data-letter]').forEach(b => { b.onclick = () => { const k = b.dataset.letter, at = two.indexOf(k); at < 0 ? two.push(k) : two.splice(at, 1); if (two.length > 2) two.shift(); $$('[data-letter]').forEach(q => { const i = two.indexOf(q.dataset.letter); q.setAttribute('aria-pressed', i >= 0); q.className = 'AB'[i] || ''; }); S.play(src(F[k][3][0][0])); $('[data-own]').disabled = two.length < 2; }; });
+            $('[data-own]').onclick = () => run({ id: '', station: 'own', a: two[0], b: two[1], wrong: [], right: [] }, null, 'practice');
+        },
+        play() { go('home'); },
+        tests() { app.innerHTML = `<div class="page">${bar(L('اختبار', 'Test'), 'tools')}<main class="wide"><p class="lead">${L('أي محطة نختبر؟ لا مساعدة ولا تصحيح أثناء الاختبار.', 'Which stop do we test? No help and no correction during the test.')}</p><div class="cats">${C.stations.map(([id, name, , p], i) => `<button class="cat" data-test="${id}">${face(p)}<b>${i + 1}. ${name}</b></button>`).join('')}</div></main><div class="dock"><button class="quiet" data-test="all">${L('كل المحطات', 'All the stops')}</button></div></div>`; },
+        test() { go('tests'); },
+        result() { if (!R?.test || !R.session.records.length) { go('tests'); return; } S.win(); app.innerHTML = `<div class="page">${bar(L('نتيجة الاختبار', 'Test result'), 'tools')}<main class="wide" id="result"></main><div class="dock"><button class="quiet" data-go="report">${L('التقرير', 'Report')}</button></div></div>`; window.SoundReport.result($('#result'), R.session, info); },
+        report() { app.innerHTML = `<div class="page">${bar(L('تقرير الطفل', 'Child report'), 'tools', `<button class="round" data-pdf aria-label="${L('تنزيل التقرير PDF', 'Download the report as PDF')}">${I('pdf')}</button>`)}<main class="wide" id="report"></main></div>`; window.SoundReport.render($('#report'), info); }
+    };
+    const info = { letter: k => F[k]?.[0] || k, hear: HEAR, girl, name: id => NAME[id] || (id === 'own' ? L('صوتان من اختيار المعالج', 'Two chosen sounds') : L('ألعاب قديمة', 'Earlier games')), day: id => dayOf(id) ? title(dayOf(id)) : '' };
+    function lay() { // the road: rows of 4 (tablet) or 2 (phone), turning at the ends, starting where the reading starts
+        const box = $('.road'); if (!box) return; const w = box.clientWidth, h = box.clientHeight, per = w > 640 ? 4 : 2, rows = 8 / per, stops = $$('.stop', box), X = x => EN ? w - x : x;
+        const p = stops.map((_, i) => { const row = Math.floor(i / per), k = i % per, c = row % 2 ? per - 1 - k : k; return [X(w * (1 - (c + .5) / per)), h * (row + .46) / rows - 6 + (k % 2 ? 14 : -8)]; }); stops.forEach((b, i) => { b.style.left = p[i][0] + 'px'; b.style.top = p[i][1] + 'px'; });
+        let d = `M${p[0]}`; for (let i = 1; i < 8; i++) { const [x, y] = p[i], [a, b] = p[i - 1]; if (Math.floor(i / per) === Math.floor((i - 1) / per)) d += `C${(a + x) / 2} ${b} ${(a + x) / 2} ${y} ${x} ${y}`; else { const q = (x < w / 2 ? -1 : 1) * Math.min(130, w * .24); d += `C${x + q} ${b} ${x + q} ${y} ${x} ${y}`; } }
+        const sv = $('svg', box); sv.setAttribute('viewBox', `0 0 ${w} ${h}`); sv.innerHTML = `<path d="${d}" fill="none" stroke="#dbe8f1" stroke-width="26" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="2 18" stroke-linecap="round"/>`;
+    }
+
+    // ---- What a day plays with: two sounds, or two words where the sounds cannot be said alone ----
+    const N = () => P.plan().items, sayRight = w => W[w][2], sayWord = w => W[w][3] || W[w][2], same = (a, b) => { const n = Math.min(a.length, b.length, P.plan().vowels), ends = F_END(a, b); return n > 3 && !ends ? 3 : n; };
+    const F_END = (a, b) => a.length === 4 && b.length === 4; // the end of a syllable only when both sounds have it
+    const sides = d => d.a && d.b && F[d.a] ? [d.a, d.b].map(k => ({ k, name: F[k][0], pic: F[k][1], forms: F[k][3] })) : d.words ? d.words.map(w => ({ k: w, name: W[w][0], pic: W[w][1], forms: [[sayWord(w)]] })) : null;
+    const gamesOf = d => d.sounds ? ['detect', 'hold'] : [...(sides(d) ? ['meet', 'change'] : []), ...(d.a && d.b ? ['who'] : []), ...(d.words ? ['words'] : []), ...(d.wrong.length ? ['parrot'] : [])];
+    /** The day of the road, or the nearest one that has this game. */
+    function near(game) { const now = dayOf(Road.now().next), i = C.days.indexOf(now), ok = d => game === 'memory' || gamesOf(d).includes(game); return ok(now) ? now : [...C.days].sort((a, b) => Math.abs(C.days.indexOf(a) - i) - Math.abs(C.days.indexOf(b) - i)).find(ok); }
+
+    // ---- A round of games, one after the other. Every first answer is saved at once ----
+    const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, keep = () => { if (R?.session.records.length && P.active()) P.saveSession(R.session); };
+    const session = (mode, d) => ({ id: uid(), date: new Date().toISOString(), mode, level: P.level(), by: family() ? 'parents' : 'therapist', ...(EN ? { lang: 'en' } : {}), ...(d?.id ? { day: d.id } : {}), records: [] });
+    const note = (d, g, t, r, ok, n = 2) => { R.session.records.push({ s: d.station, ...(d.id ? { d: d.id } : {}), g, ...(d.a && F[d.a] ? { a: d.a, ...(d.b ? { b: d.b } : {}) } : {}), t, r, ok: ok ? 1 : 0, n }); keep(); };
+    const play = (n, inner, t = '') => { app.innerHTML = `<div class="page play"><header class="bar"><button class="round" data-go="home" aria-label="${L('الرئيسية', 'Home')}">${I('home')}</button><div class="dots" role="img" aria-label="${n} ${L('أسئلة', 'questions')}">${'<i></i>'.repeat(n)}</div>${R?.test ? '<span class="gap"></span>' : `<button class="round" data-skip aria-label="${L('اللعبة التالية', 'Next game')}">${I('skip')}</button>`}</header><h1 class="says">${t}</h1><main><div class="work">${inner}</div></main></div>`; };
+    const dot = (i, ok) => { const d = $$('.dots i'); d.forEach((x, k) => x.classList.toggle('on', k === i)); if (ok && d[i]) { d[i].className = 'got'; d[i].innerHTML = STAR; } };
+    const card = (p, name, c, more = '') => `<button class="friend ${c} ${more}" aria-label="${name}"><span class="waves"></span><img src="${img(p)}" alt="" draggable="false"></button>`, EAR = () => `<button class="ear" aria-label="${L('اسمع مرة ثانية', 'Listen again')}"><span class="waves"></span>${I('sound')}</button>`;
+    async function run(d, only, mode = 'road') {
+        if (!d) return; const list = only || gamesOf(d), before = Road.stations().find(s => s.id === d.station)?.star; R = { d, only, mode, session: session(mode, only ? null : d), stars: 0, before };
+        turn++; S.hush(); view = 'play'; document.body.dataset.view = 'play'; tools.hidden = true; app.hidden = false; if (ask.open) ask.close(); history.replaceState(null, '', '#play'); const mine = R; let whole = true;
+        for (let i = 0; i < list.length; i++) {
+            const r = ++turn; let skipped = false, how; R.game = list[i]; R.skip = () => { skipped = true; whole = false; turn++; S.hush(); };
+            const game = (async () => { if (!i && !only) { play(0, `<div class="two big">${facesOf(d).map((p, k) => face(p, 'AB'[k])).join('')}</div>`); await say(r, d.id && Road.stations().find(s => s.id === d.station)?.days.find(x => x.id === d.id)?.passed ? 'line-review' : 'line-hello'); } await GAMES[list[i]](d, r); })().then(() => 'done', e => { if (e !== STOP) throw e; return 'stop'; });
+            do how = await Promise.race([game, new Promise(ok => setTimeout(ok, window.SOUND_TEST ? 10 : 80, ''))]); while (!how && !skipped && r === turn);
+            if (R !== mine || view !== 'play' || !skipped && how !== 'done') return; if (!skipped) R.stars++;
+        }
+        if (whole && !only && d.id) { R.session.done = true; keep(); window.PlanAuto?.run(); } end(d);
+    }
+    async function round(r, trials, one) { // one(trial, i, again): true when right the first time
+        const missed = []; for (let i = 0; i < trials.length; i++) { dot(i); const ok = await one(trials[i], i, false); live(r); if (ok) dot(i, 1); else missed.push(trials[i]); await wait(r, 420); }
+        if (!missed.length) return; await line(r, 'repeat'); $('.dots').innerHTML = missed.map(() => '<i></i>').join(''); for (let i = 0; i < missed.length; i++) { dot(i); await one(missed[i], i, true); live(r); dot(i, 1); await wait(r, 340); }
+    }
+    /** Two or more pictures, one sound. A miss: the picked one says its own sound, then the question again; a second miss shows the answer. Gives back the first answer. */
+    async function choose(r, cards, right, clip, own) {
+        const ear = $('.ear'), hear = () => lit(r, ear, clip); let first = null; R.right = cards[right]; await hear();
+        for (let k = 0; ; k++) {
+            const got = await tapOf(r, [...cards.map((c, i) => [c, i]), [ear, 'ear']]); live(r); if (got === 'ear') { k--; await hear(); continue; } first ??= got; const c = cards[got];
+            if (got === right) { c.classList.add('yes'); S.good(); await wait(r, 240); await lit(r, c, clip); if (first === right) await say(r, praise()); await wait(r, 160); c.classList.remove('yes'); return first; }
+            c.classList.add('no'); S.soft(); await lit(r, c, own[got]); c.classList.remove('no'); await wait(r, 220);
+            if (k) { c.classList.add('off'); cards[right].classList.add('yes'); await lit(r, cards[right], clip); await wait(r, 420); c.classList.remove('off'); cards[right].classList.remove('yes'); return first; } if (k === 0) await say(r, RETRY); await hear();
+        }
+    }
+    const mixed = n => { const l = shuffle(Array.from({ length: n }, (_, i) => i % 2)); for (let i = 3; i < n; i++) if (l[i] === l[i - 1] && l[i] === l[i - 2] && l[i] === l[i - 3]) return mixed(n); return l; };
+    const heldTrials = (d, n) => shuffle(Array.from({ length: n }, (_, i) => i % d.sounds.length)), hold = k => F[k][4];
+    /** Questions of two sounds: the vowel changes with the level, the take by chance, so one recording is never the answer. */
+    function soundTrials(two, n) { const v = same(two[0].forms, two[1].forms); return mixed(n).map((s, i) => { const f = v < 2 || i < 2 ? 0 : i % v; return { s, clip: pick(two[s].forms[f]), own: two.map(x => pick(x.forms[f])) }; }); }
+    function parrotTrials(d, n) { const pool = (a, more) => [...shuffle(a), ...shuffle(more)], bad = pool(d.wrong, (d.words || []).map((w, i) => [w, sayWord(d.words[1 - i])])), good = pool(d.right, d.words || []), half = Math.floor(n / 2), g = good.slice(0, n - half), b = bad.slice(0, half); if (d.words && b.length && !b.some(x => d.words.includes(x[0]))) b[b.length - 1] = bad.find(x => d.words.includes(x[0])) || b.at(-1); return shuffle([...b.map(([w, clip]) => ({ w, clip, good: false })), ...g.map(w => ({ w, clip: sayRight(w), good: true }))]); }
+    const TITLE = { detect: L('متى نسمع الصوت؟', 'When do you hear it?'), hold: L('من يحكي؟', 'Who is talking?'), who: L('من يحكي؟', 'Who is talking?'), change: L('متى تغيّر الصوت؟', 'When did the sound change?'), words: L('أين الكلمة؟', 'Where is the word?'), parrot: L('هل قالها صحيحة؟', 'Did he say it right?'), memory: L('أين صورة الصوت؟', 'Which picture goes with the sound?') };
+    const GAMES = {
+        async detect(d, r) { // feed the rabbit a carrot at the sound, wait in the quiet
+            const n = N(), silent = new Set(shuffle([...Array(n).keys()].slice(1)).slice(0, Math.max(1, Math.floor(n / 3)))), order = shuffle(d.sounds); let at = 0; const trials = Array.from({ length: n }, (_, i) => silent.has(i) ? '' : order[at++ % order.length]);
+            play(n, `<div class="field"><button class="ball" aria-label="${L('جزرة', 'carrot')}"><img src="${img(C.pics.carrot)}" alt="" draggable="false"></button><div class="basket"><img src="${img(C.pics.rabbit)}" alt=""></div></div>`, TITLE.detect); const ball = $('.ball'), basket = $('.basket');
+            const jump = async () => { const a = ball.getBoundingClientRect(), b = basket.getBoundingClientRect(); ball.style.transform = `translate(${b.left + b.width / 2 - a.left - a.width / 2}px,${b.top + b.height * .42 - a.top - a.height / 2}px) scale(.4)`; await wait(r, 560); ball.style.opacity = 0; basket.classList.remove('eat'); basket.offsetWidth; basket.classList.add('eat'); S.tap(); await wait(r, 250); ball.style.transition = 'none'; ball.style.transform = ''; ball.offsetWidth; ball.style.transition = ''; ball.style.opacity = 1; };
+            const heard = async ms => { let hit = false; ball.onclick = () => { hit = true; }; for (let t = 0; t < ms && !hit; t += 100) await wait(r, 100); ball.onclick = null; return hit; };
+            await line(r, 'detect'); await say(r, hold(d.sounds[0])); await jump(); await line(r, 'quiet'); await wait(r, 500);
+            await round(r, trials, async (s, i, again) => {
+                R.right = null; if (await heard(900 + Math.random() * 1500)) { S.soft(); await line(r, 'quiet'); await heard(500); } // tapped before anything was heard: not an answer
+                if (!s) { const hit = await heard(2800); if (!again) note(d, 'detect', '', hit ? 1 : 0, !hit); if (hit) { S.soft(); await line(r, 'quiet'); } return !hit; }
+                R.right = ball; if (window.SOUND_TEST) say(r, hold(s)); else S.play(src(hold(s))); let hit = await heard(3600); if (!again) note(d, 'detect', s, hit ? 1 : 0, hit); if (hit) { await jump(); return true; }
+                ball.classList.add('call'); await say(r, hold(s)); await heard(3000); ball.classList.remove('call'); await jump(); return false;
+            }); await say(r, praise());
+        },
+        async hold(d, r) { const ks = d.sounds; play(N(), `<div class="friends n3">${ks.map((k, i) => card(F[k][1], F[k][0], 'ABA'[i])).join('')}</div>${EAR()}`, TITLE.hold); const cards = $$('.friend'); await line(r, 'meet'); for (let i = 0; i < ks.length; i++) { await lit(r, cards[i], hold(ks[i])); await wait(r, 320); } await line(r, 'who'); await round(r, heldTrials(d, N()), async (t, i, again) => { const got = await choose(r, cards, t, hold(ks[t]), ks.map(hold)); if (!again) note(d, 'hold', ks[t], ks[got], got === t, ks.length); return got === t; }); },
+        async meet(d, r) {
+            const two = sides(d), v = x => x.forms.slice(0, 3); for (let i = 0; i < 2; i++) { play(0, card(two[i].pic, two[i].name, 'AB'[i], 'solo'), two[i].name); if (!i && d.a) await line(r, 'meet'); for (let k = 0; k < (d.a ? 3 : 2); k++) { await lit(r, $('.friend'), pick(v(two[i])[k % v(two[i]).length])); await wait(r, 480); } }
+            play(0, `<div class="friends">${card(two[0].pic, two[0].name, 'A')}${card(two[1].pic, two[1].name, 'B')}</div>`); await line(r, 'two'); const c = $$('.friend'); for (let k = 0; k < 4; k++) { await lit(r, c[k % 2], pick(two[k % 2].forms[0])); await wait(r, 360); } await wait(r, 400);
+        },
+        async change(d, r) { // the same syllable again and again, then another one: the drum
+            const two = sides(d), n = Math.max(4, N() - 2), len = P.level() === 'easy' ? 5 : 6, none = 1 + rnd(n - 1), v = same(two[0].forms, two[1].forms), trials = Array.from({ length: n }, (_, i) => ({ from: i % 2, cut: i === none ? 0 : 2 + rnd(len - 3), f: i < 2 ? 0 : i % v }));
+            play(n, `<div class="beads"></div><button class="drum" aria-label="${L('الطبل', 'drum')}"><img src="${img(C.pics.drum)}" alt="" draggable="false"></button>`, TITLE.change); await line(r, 'drum'); const drum = $('.drum');
+            await round(r, trials, async ({ from, cut, f }, i, again) => {
+                const A = two[from], B = two[1 - from], box = $('.beads'); box.innerHTML = '<i></i>'.repeat(len); const beads = $$('i', box); let hit = -1, now = -1; drum.onclick = () => { if (hit < 0 && now >= 0) { hit = now; drum.classList.add('hit'); S.tap(); setTimeout(() => drum.classList.remove('hit'), 300); } }; R.cut = cut; R.right = drum;
+                const shown = k => beads.forEach((b, j) => { if (j <= k) { const x = cut && j >= cut ? B : A; b.className = x === two[0] ? 'A' : 'B'; b.innerHTML = `<img src="${img(x.pic)}" alt="">`; } });
+                await wait(r, 420); for (let k = 0; k < len; k++) { now = k; R.beat = k; const changed = cut && k >= cut; if (changed && again) drum.classList.add('call'); await lit(r, beads[k], pick((changed ? B : A).forms[f])); beads[k].classList.add('past'); await wait(r, 600); if (hit >= 0) break; }
+                drum.onclick = null; R.beat = -1; drum.classList.remove('call'); const ok = cut ? hit >= cut : hit < 0; shown(hit >= 0 ? Math.max(hit, cut) : len - 1); if (!again) note(d, 'change', cut ? 1 : 0, hit < 0 ? 0 : 1, ok);
+                if (ok) { drum.classList.add('yes'); S.good(); await wait(r, 240); await line(r, cut ? 'changed' : 'same'); if (cut) await say(r, praise()); drum.classList.remove('yes'); return true; }
+                S.soft(); for (const [el, x] of cut ? [[beads[cut - 1], A], [beads[cut], B]] : [[beads[0], A], [beads[1], A]]) { await lit(r, el, pick(x.forms[f])); await wait(r, 280); } await line(r, cut ? 'changed' : 'same'); return false;
+            });
+        },
+        async who(d, r) { const two = sides(d), n = N(); play(n, `<div class="friends">${card(two[0].pic, two[0].name, 'A')}${card(two[1].pic, two[1].name, 'B')}</div>${EAR()}`, TITLE.who); const cards = $$('.friend'); await line(r, 'who'); await round(r, soundTrials(two, n), async (q, i, again) => { const got = await choose(r, cards, q.s, q.clip, q.own); if (!again) note(d, 'who', two[q.s].k, two[got].k, got === q.s); return got === q.s; }); },
+        async words(d, r) {
+            const n = N(), ws = d.words; if (d.a) for (let i = 0; i < 2; i++) { play(0, card(W[ws[i]][1], W[ws[i]][0], 'AB'[i], 'solo'), W[ws[i]][0]); await wait(r, 350); await lit(r, $('.friend'), sayWord(ws[i])); await wait(r, 450); }
+            play(n, `<div class="friends">${card(W[ws[0]][1], W[ws[0]][0], 'A')}${card(W[ws[1]][1], W[ws[1]][0], 'B')}</div>${EAR()}`, TITLE.words); await line(r, 'word'); await round(r, mixed(n), async (s, i, again) => { const got = await choose(r, $$('.friend'), s, sayWord(ws[s]), ws.map(sayWord)); if (!again) note(d, 'words', ws[s], ws[got], got === s); return got === s; });
+        },
+        async parrot(d, r) { // the parrot names the picture, right or wrong; the child decides, then hears it said well
+            const trials = parrotTrials(d, N() + (sides(d) ? 0 : 2)); play(trials.length, `<div class="talk"><div class="parrot"><img src="${img(C.pics.parrot)}" alt=""></div><button class="bubble" aria-label="${L('اسمع مرة ثانية', 'Listen again')}"><img alt=""></button></div><div class="judge"><button aria-label="${L('صحيحة', 'Right')}">${I('up')}</button><button aria-label="${L('يعيدها', 'He says it again')}">${I('again')}</button></div>`, TITLE.parrot); await line(r, 'parrot'); const parrot = $('.parrot'), bubble = $('.bubble'), [yes, no] = $$('.judge button');
+            await round(r, trials, async ({ w, clip, good }, i, again) => {
+                $('img', bubble).src = img(W[w][1]); let clean; R.right = good ? yes : no; await wait(r, 420); await lit(r, parrot, clip);
+                for (;;) { const got = await tapOf(r, [[yes, true], [no, false], [bubble, 'ear']]); live(r); if (got === 'ear') { await lit(r, parrot, clip); continue; } clean = got === good; if (!again) note(d, 'judge', w, got ? 1 : 0, clean); break; }
+                if (clean) { S.good(); await wait(r, 200); } else { S.soft(); R.right.classList.add('call'); await line(r, good ? 'fixed' : 'oops'); await lit(r, parrot, clip); R.right.classList.remove('call'); }
+                bubble.classList.add('yes'); if (!good) { await line(r, 'now'); await lit(r, parrot, sayRight(w)); } if (clean) await say(r, praise()); bubble.classList.remove('yes'); return clean;
+            });
+        },
+        async memory(d, r) { // a speaker card and its picture; every pair is shown first, then the cards turn
+            const near = C.days.filter(x => x.words && (x.station === d.station || d.sounds)), all0 = [...new Set([...(d.words || []), ...shuffle([...near, ...C.days].flatMap(x => x.words || []))])], set = []; for (const w of all0) if (set.length < P.plan().pairs && !set.some(x => W[x][1] === W[w][1])) set.push(w);
+            const cards = shuffle(set.flatMap(w => [[w, 0], [w, 1]])), n = cards.length > 6 ? 4 : cards.length > 4 ? 3 : 2; play(set.length, `<div class="cards" style="--n:${n}">${cards.map(([w, s]) => `<button class="memo" data-w="${w}" data-s="${s}" aria-label="${s ? L('صوت', 'sound') : W[w][0]}">${s ? I('sound') : `<img src="${img(W[w][1])}" alt="" draggable="false">`}</button>`).join('')}</div>`, TITLE.memory); const all = $$('.memo');
+            await line(r, 'memory'); for (const w of set) { const p = all.filter(c => c.dataset.w === w); p.forEach(c => c.classList.add('on')); await say(r, sayWord(w)); await wait(r, 450); p.forEach(c => c.classList.remove('on')); } all.forEach(c => { c.classList.add('back'); }); await line(r, 'turned'); let found = 0, open = [];
+            while (found < set.length) {
+                const c = await tapOf(r, all.filter(x => x.matches('.back')).map(x => [x, x])); live(r); c.classList.remove('back'); c.classList.add('on'); open.push(c); if (c.dataset.s === '1' || open.length === 2) await say(r, sayWord(c.dataset.w)); if (open.length < 2) continue;
+                const [a, b] = open; open = []; a.classList.remove('on'); b.classList.remove('on'); if (a.dataset.w === b.dataset.w) { a.classList.add('yes'); b.classList.add('yes'); S.good(); dot(found, 1); found++; R.session.records.push({ s: 'memory', g: 'memory', t: a.dataset.w, ok: null }); keep(); await say(r, praise()); } else { S.soft(); await wait(r, 800); a.classList.add('back'); b.classList.add('back'); }
+            }
+        }
+    };
+    /** What the family can do without the app. */
+    const HOME = d => { if (d.sounds) return L('قل «ممم» أو «آ» من خلف الطفل، ويرفع يده عندما يسمع. اسكت مرة أيضاً. خمس مرات تكفي.', 'Stand behind the child and say "mmm" or "ah". The child raises a hand when they hear it. Stay quiet once too. Five times is enough.'); if (d.words) { const [a, b] = d.words.map(w => W[w][0]); return L(`قل «${a}» أو «${b}» والصورتان أمام الطفل، ويشير إلى ما سمعه. خمس مرات تكفي.`, `Put both pictures in front of the child. Say "${a}" or "${b}", and the child points to the one they hear. Five times is enough.`); } if (d.b) return L(`قل «${F[d.a][0]}» أو «${F[d.b][0]}»، ويرفع الطفل يده عندما يتغير الصوت. خمس مرات تكفي.`, `Say "${F[d.a][0]}" a few times, then "${F[d.b][0]}". The child raises a hand when the sound changes. Five times is enough.`); return L(`سمِّ شيئاً أمام الطفل بخطأ مضحك في الكلمة، ودعه يصحح لك. خمس مرات تكفي.`, 'Name something with a funny mistake in the word, and let the child correct you. Five times is enough.'); };
+    window.SoundHome = HOME;
+    function end(d) {
+        const r = ++turn, s = Road.stations().find(x => x.id === d.station), star = !R.only && s?.star && !R.before; view = 'end'; document.body.dataset.view = 'end'; S.win();
+        app.innerHTML = `<div class="page"><header class="bar"><button class="round" data-go="home" aria-label="${L('الرئيسية', 'Home')}">${I('home')}</button></header><main class="end">${star ? `<span class="new-star" aria-hidden="true">${STAR}</span>` : ''}<h1>${star ? L('نجمة جديدة!', 'A new star!') : WELL()}</h1><div class="stars" aria-hidden="true">${Array.from({ length: Math.max(1, R.stars) }, (_, i) => `<i style="animation-delay:${.3 + i * .15}s">${STAR}</i>`).join('')}</div>${R.only || d.station === 'own' ? '' : `<section class="home-tip"><h2>${L('في البيت', 'At home')}</h2><p>${HOME(d)}</p></section>`}<div class="keys"><button class="round" data-again aria-label="${L('مرة أخرى', 'Again')}">${I('again')}</button><button class="main" data-go="${R.only ? 'games' : 'home'}">${R.only ? L('إلى الألعاب', 'Back to games') : L('إلى الطريق', 'Back to the road')}</button></div></main></div>`;
+        quiet((async () => { await wait(r, 900); await say(r, star ? ARRIVE : R.only ? praise() : 'line-last'); })());
+    }
+
+    // ---- Test (therapist): one answer to each question, no help, no right or wrong ----
+    function questions(id, n) {
+        const days = C.days.filter(d => d.station === id); if (id === 'hear') { const d = { id: '', station: 'hear', sounds: HEAR }, ident = shuffle(HEAR.map((_, i) => ({ d, g: 'hold', t: i }))); return n < 6 ? ident.slice(0, n) : [...shuffle([...HEAR, '', '', '', '']).map(s => ({ d, g: 'detect', t: s })), ...ident]; }
+        const out = []; for (let k = 0; out.length < n; k++) for (const d of shuffle(days)) { if (out.length >= n) break; const two = sides(d); if (k % 2 === 0 && two && d.a) { const v = same(two[0].forms, two[1].forms), f = rnd(v), s = rnd(2); out.push({ d, g: 'who', two, s, clip: pick(two[s].forms[f]) }); } else if (k % 4 === 1 && d.words) { const s = rnd(2); out.push({ d, g: 'words', s }); } else { const q = pick(parrotTrials(d, 6).filter(x => !out.some(o => o.w === x.w))) || pick(parrotTrials(d, 6)); out.push({ d, g: 'judge', ...q }); } } return out;
+    }
+    async function test(id) {
+        const all = id === 'all' ? C.stations.flatMap(s => questions(s[0], 4)) : questions(id, 12); R = { test: true, session: { ...session('test'), station: id }, all }; const mine = R, r = ++turn; S.hush(); view = 'test'; document.body.dataset.view = 'test'; history.replaceState(null, '', '#test'); let kind = '';
+        await quiet((async () => {
+            for (let i = 0; i < all.length; i++) {
+                const q = all[i], d = q.d, fresh = q.g !== kind; kind = q.g; const paint = inner => { play(all.length, inner, TITLE[q.g === 'judge' ? 'parrot' : q.g]); $('.dots').classList.toggle('long', all.length > 9); $$('.dots i').forEach((x, k) => { x.className = k < i ? 'past' : k === i ? 'on' : ''; }); };
+                const one = async (cards, clip) => { const ear = $('.ear'); if (fresh) await line(r, q.g === 'words' ? 'word' : 'who'); await wait(r, 250); await lit(r, ear, clip); for (;;) { const got = await tapOf(r, [...cards.map((c, k) => [c, k]), [ear, 'ear']]); live(r); if (got === 'ear') { await lit(r, ear, clip); continue; } cards[got].classList.add('picked'); S.tap(); await wait(r, 380); return got; } };
+                if (!i) { play(0, `<div class="ear big">${I('sound')}</div>`); await say(r, TEST); }
+                if (q.g === 'detect') {
+                    paint(`<div class="field"><button class="ball" aria-label="${L('جزرة', 'carrot')}"><img src="${img(C.pics.carrot)}" alt=""></button><div class="basket"><img src="${img(C.pics.rabbit)}" alt=""></div></div>`); if (fresh) { await line(r, 'detect'); await wait(r, 400); }
+                    const ball = $('.ball'); let hit = false; await wait(r, 900 + Math.random() * 1800); ball.onclick = () => { hit = true; ball.classList.add('picked'); S.tap(); }; R.right = q.t ? ball : null; if (q.t) { if (window.SOUND_TEST) say(r, hold(q.t)); else S.play(src(hold(q.t))); } for (let t = 0; t < 3200 && !hit; t += 100) await wait(r, 100); ball.onclick = null; R.right = null; note(d, 'detect', q.t, hit ? 1 : 0, hit === !!q.t); await wait(r, 380);
+                } else if (q.g === 'hold') { paint(`<div class="friends n6">${HEAR.map((k, j) => card(F[k][1], F[k][0], 'AB'[j % 2])).join('')}</div>${EAR()}`); R.right = $$('.friend')[q.t]; if (fresh) for (let j = 0; j < 6; j++) { await lit(r, $$('.friend')[j], hold(HEAR[j])); await wait(r, 200); } const got = await one($$('.friend'), hold(HEAR[q.t])); note(d, 'hold', HEAR[q.t], HEAR[got], got === q.t, 6); }
+                else if (q.g === 'judge') {
+                    paint(`<div class="talk"><div class="parrot"><img src="${img(C.pics.parrot)}" alt=""></div><button class="bubble" aria-label="${L('اسمع مرة ثانية', 'Listen again')}"><img src="${img(W[q.w][1])}" alt=""></button></div><div class="judge"><button aria-label="${L('صحيحة', 'Right')}">${I('up')}</button><button aria-label="${L('يعيدها', 'He says it again')}">${I('again')}</button></div>`); const [yes, no] = $$('.judge button'), parrot = $('.parrot'); R.right = q.good ? yes : no; if (fresh) await line(r, 'parrot'); await wait(r, 250); await lit(r, parrot, q.clip);
+                    for (;;) { const got = await tapOf(r, [[yes, true], [no, false], [$('.bubble'), 'ear']]); live(r); if (got === 'ear') { await lit(r, parrot, q.clip); continue; } (got ? yes : no).classList.add('picked'); S.tap(); note(d, 'judge', q.w, got ? 1 : 0, got === q.good); await wait(r, 380); break; }
+                } else { const two = q.g === 'words' ? d.words.map(w => ({ k: w, pic: W[w][1], name: W[w][0] })) : q.two; paint(`<div class="friends">${two.map((x, k) => card(x.pic, x.name, 'AB'[k])).join('')}</div>${EAR()}`); R.right = $$('.friend')[q.s]; const got = await one($$('.friend'), q.g === 'words' ? sayWord(d.words[q.s]) : q.clip); note(d, q.g, two[q.s].k, two[got].k, got === q.s); }
+            }
+            R.session.done = true; keep(); window.PlanAuto?.run(); if (R === mine) go('result');
+        })());
+    }
+
+    // ---- The therapist's tools, the children, the days of a station ----
+    function paintTools() { const kid = P.active(); $('#current').innerHTML = kid ? `${L('الحساب المفتوح', 'Open account')}: <bdi>${esc(kid.name)}</bdi>` : L('لا يوجد حساب مفتوح. افتح حساب طفل ليُحفظ تقدّمه.', 'No account is open. Open a child\u2019s account to keep the progress.'); $('#open-report').disabled = !kid; }
+    async function accounts() {
+        if (family()) return; if (!therapist() && P.children().length && !await window.ChildAccountGate.request()) return; const box = $('#accounts');
+        const row = kid => { const open = document.createElement('button'); open.type = 'button'; open.onclick = () => { P.select(kid.id); box.close(); changed(); }; return window.SuiteAccounts.row(kid, open, [window.ChildLevel.menu(kid.level, level => { P.setLevel(kid.id, level); if (view === 'home') PAGES.home(); }, `مستوى ${kid.name}`)]); };
+        window.SuiteAccounts.render($('#account-list'), P.children(), row); const empty = $('#account-list .suite-account-empty'); if (empty) empty.textContent = L('لا يوجد أطفال بعد. أضف الطفل من لوحة العيادة (+).', 'No children yet. Add the child on the clinic board (+).'); if (!box.open) box.showModal();
+    }
+    function changed() { window.PlanAuto?.run(); R = null; go(view === 'tools' ? 'tools' : 'home'); } // everything on the screen belongs to the child who is open now
+    const switchLock = () => $('[data-therapist]').click();
+    function station(id) { // the therapist chooses the day; a child starts where the road is
+        const s = Road.stations().find(x => x.id === id); if (!therapist()) { run(dayOf(s.next)); return; } const [, name, goal, p] = C.stations.find(x => x[0] === id);
+        ask.className = 'parts'; ask.innerHTML = `<header>${face(p)}<div><h2 id="ask-title">${name}</h2><p>${goal}</p></div><button class="round" data-closeask aria-label="${L('إغلاق', 'Close')}">${I('close')}</button></header><div class="rows">${s.days.map(x => { const d = dayOf(x.id), f = facesOf(d); return `<button class="day${x.id === s.next ? ' next' : ''}" data-day="${x.id}">${face(f[0], 'A')}${face(f[1], 'B')}<span class="txt"><b>${title(d)}</b><small>${d.sounds ? d.sounds.map(k => F[k][0]).join(L('، ', ', ')) : d.words && d.a ? d.words.map(w => W[w][0]).join(' / ') : d.right.map(w => W[w][0]).join(L('، ', ', '))}</small></span>${x.passed ? `<i class="star">${STAR}</i>` : ''}</button>`; }).join('')}</div>`; ask.showModal();
+    }
+
+    // ---- Taps ----
+    document.addEventListener('click', event => {
+        if (event.target === ask) { ask.close(); return; } const el = event.target.closest('#app button,#ask button,#tools button,#accounts [data-close]'); if (!el || el.disabled) return; const d = el.dataset;
+        if (d.go) go(d.go); else if ('lock' in d) switchLock(); else if ('tools' in d) { therapist() ? go('tools') : switchLock(); } else if ('accounts' in d) accounts(); else if (el.id === 'open-report') go('report'); else if (el.id === 'open-tests') go('tests'); else if (el.id === 'open-pair') go('pair');
+        else if ('close' in d) $('#accounts').close(); else if ('closeask' in d) ask.close(); else if ('pdf' in d) window.SoundReport.pdf(el); else if ('today' in d) run(dayOf(Road.now().next)); else if (d.station) station(d.station); else if (d.day) run(dayOf(d.day)); else if (d.test) test(d.test);
+        else if (d.game) run(near(d.game), [d.game], 'practice'); else if ('again' in d) run(R.d, R.only, R.mode); else if ('skip' in d) R?.skip?.();
+    });
+
+    // ---- Start ----
+    for (const [id, icon, name] of [['#open-accounts', 'child', L('حسابات الأطفال', 'Children\u2019s accounts')], ['#open-report', 'chart', L('تقرير الطفل', 'Child report')], ['#open-tests', 'test', L('اختبار', 'Test')], ['#open-pair', 'pair', L('أختار صوتين', 'Choose two sounds')], ['#tools [data-open-plan]', 'plan', L('خطة التدخل', 'Intervention plan')], ['#tools-lock', 'open', L('قفل وضع المعالج', 'Lock the therapist mode')], ['#tools-home', 'home', '']]) $(id).innerHTML = I(icon) + (name && `<span>${name}</span>`); $('#accounts [data-close]').innerHTML = I('close'); $('#tools h1').textContent = L('أدوات المعالج', 'Therapist tools');
+    window.addEventListener('voc-therapist-change', event => { if (event.detail.active && view === 'home') PAGES.home(); else if (!event.detail.active && ['tools', 'report', 'home', 'result', 'tests', 'test', 'pair'].includes(view)) go('home'); });
+    window.addEventListener('suite-child', () => view === 'home' && PAGES.home());
+    let was = family(), kid = P.active()?.id; new MutationObserver(() => { if (family() === was) return; was = family(); changed(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); // a family signed in
+    setInterval(() => { const id = P.active()?.id; if (id === kid) return; kid = id; if (['home', 'tools'].includes(view)) changed(); }, 2000); // an account opened by «عيادتي»
+    let resized = 0; addEventListener('resize', () => { lay(); clearTimeout(resized); resized = setTimeout(() => view === 'report' && PAGES.report(), 300); }); document.fonts?.ready.then(lay);
+    window.PlanAuto?.run(); const first = location.hash.slice(1); go(['games', 'tests', 'tools', 'report'].includes(first) ? first : 'home');
+    addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h !== view && ['home', 'games', 'tests', 'tools', 'report', ''].includes(h)) go(h || 'home'); });
+    window.SoundApp = { run, test, state: () => ({ view, game: R?.game, right: R?.right, cut: R?.cut, beat: R?.beat, records: R?.session.records, session: R?.session }), gamesOf };
+})();
