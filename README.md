@@ -10,8 +10,8 @@ and memory; that version is in the git history, and its saved goals and answers 
 - **Course**: `assets/course.js` holds the sounds, words and days of both languages. It is written by the workshop outside this
   repository (`previews/arabic-sounds-new/install.cjs`), with the pictures (`assets/img`) and voices (`assets/snd/ar`, `assets/snd/en`).
   A sound is said in syllables, never by the letter's name.
-- **English**: `assets/lang.js` has `READY`. While it is `false` (recordings not delivered) the English button shows only on
-  localhost. `L(ar, en)` is used in this app's own files; `assets/lang-en.js` translates the files shared with other apps from
+- **English**: live since 2027-01-01 (`READY` in `assets/lang.js`; the workshop sets it only when every recording and picture is there).
+  `L(ar, en)` is used in this app's own files; `assets/lang-en.js` translates the files shared with other apps from
   `assets/lang-en-data.js` (written by `dict.cjs` in the same workshop). Progress and plan are separate for each language.
 - **A day** (`assets/app.js`): meet the two sounds, hear the change, who said it, in words, say it back; missed answers come once
   more without marks. The level sets how much; age is never used.

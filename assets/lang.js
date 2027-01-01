@@ -4,7 +4,7 @@
  * READY is written by the installer of the course: English is offered only when all its recordings and pictures are in the app. */
 (root => {
     'use strict';
-    const KEY = 'arabicsounds-lang-v1', doc = root.document, READY = false, offered = READY || /^(localhost|127\.)/.test(root.location.hostname);
+    const KEY = 'arabicsounds-lang-v1', doc = root.document, READY = true, offered = READY || /^(localhost|127\.)/.test(root.location.hostname);
     let lang = 'ar';
     try {
         const asked = new URLSearchParams(root.location.search).get('lang'); if (asked === 'ar' || asked === 'en') root.localStorage.setItem(KEY, asked);
